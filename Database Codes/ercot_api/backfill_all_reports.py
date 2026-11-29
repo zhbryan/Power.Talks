@@ -34,7 +34,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import list_emil_products as L
 import seed_data_product_tables as S   # reuse auth, HTTP, typing, helpers
@@ -47,6 +47,15 @@ META_COLS = {"id", "posted_datetime", "loaded_at", "content_date"}
 # produces tens of millions of rows and runs for many hours. These are kept at
 # their recent --latest snapshot instead of backfilled (approx rows/posting noted).
 # Override with --include-giants if you really want the full history.
+# One EMIL id, several reports in one zip. download_csv() returns the FIRST
+# .csv member and find_table() the FIRST matching table, so this loader would
+# write one member's rows into another member's table -- NP3-911-ER's first
+# member is the always-empty NSPNM file while its first table is _ecrsm. The
+# seeder learned download_members() + resolve_layout_table(); this script has
+# not, so it refuses them outright rather than corrupting them. Unlike
+# BACKFILL_EXCLUDE, --include-giants does NOT override this.
+MULTI_MEMBER_SKIP = set(S.MULTI_MEMBER)
+
 BACKFILL_EXCLUDE = {
     "NP3-991-EX",  # 60-Day COP All Updates          ~1.3M rows/posting (~77M over window)
     "NP4-159-CD",  # Load Distribution Factors        ~1.4M rows/posting
@@ -60,10 +69,16 @@ BACKFILL_EXCLUDE = {
 # --- Lock: signal the nightly seed to yield while we run --------------------
 
 def write_lock(scope):
+    """Write the lock atomically.
+
+    A plain open("w") truncates first, so a reader landing in that window saw
+    an empty file, read it as "no lock", and started work alongside us."""
     os.makedirs(os.path.dirname(S.LOCK_PATH), exist_ok=True)
-    json.dump({"pid": os.getpid(), "scope": scope,
-               "started": datetime.now().isoformat(timespec="seconds")},
-              open(S.LOCK_PATH, "w", encoding="utf-8"))
+    tmp = S.LOCK_PATH + ".tmp"
+    with io.open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({"pid": os.getpid(), "scope": scope,
+                   "started": datetime.now().isoformat(timespec="seconds")}, fh)
+    os.replace(tmp, S.LOCK_PATH)
 
 
 def touch_lock():
@@ -74,7 +89,46 @@ def touch_lock():
         pass
 
 
+def read_lock():
+    """The lock's contents if a live backfill holds it, else None.
+
+    Staleness is the liveness test, exactly as it is in the seed: a process
+    that dies stops touching the file, and after LOCK_STALE_SECONDS the lock
+    is ignored. os.kill(pid, 0) is NOT an option here -- on Windows os.kill
+    does not probe, it calls TerminateProcess, so the "is it alive" check
+    would kill the holder."""
+    try:
+        if (time.time() - os.path.getmtime(S.LOCK_PATH)) > S.LOCK_STALE_SECONDS:
+            return None
+    except OSError:
+        return None            # no lock file at all
+    try:
+        return json.load(io.open(S.LOCK_PATH, encoding="utf-8"))
+    except (OSError, ValueError):
+        # The file is there and fresh but unreadable. Assume it is held by
+        # someone else rather than racing them: pid None never matches ours.
+        return {"pid": None, "scope": "unreadable lock", "started": None}
+
+
+def foreign_lock():
+    """A live lock held by another process, or None if free or ours."""
+    info = read_lock()
+    return info if info and info.get("pid") != os.getpid() else None
+
+
 def remove_lock():
+    """Release the lock only if it is still ours.
+
+    Without the pid check a second backfill deleted whichever lock it found
+    when it finished: on 2026-11-27 the nightly heal (step 4) released the
+    August backfill's lock at 01:23, leaving 23 hours of backfill running with
+    nothing to stop the next seed colliding with it."""
+    try:
+        info = json.load(io.open(S.LOCK_PATH, encoding="utf-8"))
+    except (OSError, ValueError):
+        info = None
+    if info and info.get("pid") != os.getpid():
+        return
     try:
         os.remove(S.LOCK_PATH)
     except OSError:
@@ -154,6 +208,79 @@ def _coerce(kind, raw):
     return raw
 
 
+# --- Self-heal: what is this table actually missing? -------------------------
+
+# The column that says which day a row is ABOUT, in preference order. Never
+# `loaded_at` or `posted_datetime`, which say when we touched it.
+CONTENT_DATE_COLS = ["content_date", "deliverydate", "delivery_date", "operday",
+                     "operatingdate", "operatingday", "date", "asofdate"]
+
+
+def content_date_column(conn, tbl):
+    """The table's content-date column, chosen by TYPE as well as by name.
+
+    Name alone is not enough: np4_158_sg keeps `deliverydate` as varchar holding
+    '11/26/2026' and carries the real DATE in `updatetime`. Picking the varchar
+    makes MAX() return a string -- and a lexicographic one, where '12/01/2025'
+    beats '11/26/2026' -- so the answer would be wrong even where it did not
+    raise. Only date and datetime columns qualify."""
+    with conn.cursor() as cur:
+        cur.execute("""SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS
+                       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s""", (tbl,))
+        typed = {c: t for c, t in cur.fetchall() if t in ("date", "datetime")}
+    return next((c for c in CONTENT_DATE_COLS if c in typed), None)
+
+
+def newest_content_date(conn, tbl, today):
+    """The newest day this table holds that has actually happened.
+
+    Bounded at `today` on purpose: a seven-day forecast table holds delivery
+    dates years out, and its horizon says nothing about whether it is current."""
+    col = content_date_column(conn, tbl)
+    if col is None:
+        return None, None
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT MAX(`{col}`) FROM `{tbl}` WHERE `{col}` <= %s", (today,))
+        row = cur.fetchone()
+    newest = row[0] if row else None
+    if newest is not None and hasattr(newest, "date") and not hasattr(newest, "day"):
+        newest = newest.date()
+    return col, newest
+
+
+def heal_window(conn, emil, today, max_days):
+    """(since, until) to bring one report up to date, or None if it is current.
+
+    Reads one MAX() per report and nothing else, so a healthy night costs a
+    handful of milliseconds and not one HTTP request. The window is given in
+    POSTED dates and opens a day before the first missing content day, because
+    a day-ahead report posts the day before the day it describes.
+    """
+    tbl = find_table(conn, emil)
+    if not tbl:
+        return None, None, "no-table"
+    col, newest = newest_content_date(conn, tbl, today)
+    if col is None:
+        return None, None, "no-content-date-column"
+    if newest is None:
+        return None, None, "empty"
+    if hasattr(newest, "date") and not isinstance(newest, type(today)):
+        newest = newest.date()          # a DATETIME content column
+    behind = (today - newest).days
+    if behind <= 1:
+        return None, None, "current"
+    # Always start at the OLDEST missing day and take at most max_days of it, so
+    # a long hole closes a chunk per night instead of being abandoned behind a
+    # window that jumped to the present.
+    first_missing = newest + timedelta(days=1)
+    last_wanted = min(today, first_missing + timedelta(days=max_days - 1))
+    since = (first_missing - timedelta(days=1)).strftime("%Y-%m-%d")
+    note = f"{behind - 1}d behind"
+    if last_wanted < today:
+        note += f", healing {first_missing}..{last_wanted} this run"
+    return since, last_wanted.strftime("%Y-%m-%d"), note
+
+
 # --- State (resume) ----------------------------------------------------------
 
 def _state_path(emil):
@@ -166,19 +293,88 @@ def load_state(emil):
         s = json.load(open(p, encoding="utf-8"))
         s["done"] = set(s.get("done", []))
         return s
-    return {"precleared": False, "done": set(), "rows": 0}
+    return {"precleared": False, "done": set(), "windows": [], "rows": 0}
 
 
 def save_state(emil, state):
     os.makedirs(os.path.join(STATE_ROOT, emil), exist_ok=True)
     out = dict(state, done=sorted(state["done"]),
+               windows=sorted(state.get("windows") or []),
                updated=datetime.now().isoformat(timespec="seconds"))
     json.dump(out, open(_state_path(emil), "w", encoding="utf-8"), indent=2)
 
 
 # --- Per-report backfill -----------------------------------------------------
 
-def backfill_report(auth, conn, emil, name, since, until, sleep, reload_):
+def collapse_to_daily(archives):
+    """Keep only the LAST posting of each posted day.
+
+    A 5-minute or hourly report posts the same content day many times over, and
+    for actuals every copy is identical -- GEN-55 posts a content day 58 times
+    and all 58 carry all 24 hours. Taking one per day costs 9.4x fewer downloads
+    across the repair windows and leaves the filled days the same shape as the
+    days the nightly seeder writes either side of them. For a forecast it keeps
+    the last vintage of the day, which is also what the nightly path keeps.
+
+    `archives` arrives oldest-first, so the last write per key wins."""
+    by_day = {}
+    for doc_id, posted in archives:
+        by_day[posted[:10]] = (doc_id, posted)
+    return [by_day[k] for k in sorted(by_day)]
+
+
+def collapse_window(conn, tbl, since, until):
+    """Reduce every content day this window wrote to its newest posting.
+
+    Only content days that have a row posted inside [since, until] are touched,
+    which leaves the July all-vintage window alone (its postings are outside)
+    and leaves a forecast day beyond the window correct, since its newest row is
+    the nightly seeder's and therefore wins.
+
+    Returns the number of surplus rows removed."""
+    w_from, w_to = since + " 00:00:00", until + " 23:59:59"
+    dcol = content_date_column(conn, tbl)
+    with conn.cursor() as cur:
+        cur.execute(f"SHOW COLUMNS FROM `{tbl}`")
+        cols = [r[0] for r in cur.fetchall()]
+        if dcol is None or "posted_datetime" not in cols:
+            return 0
+        cur.execute(f"SELECT DISTINCT `{dcol}` FROM `{tbl}` "
+                    f"WHERE `posted_datetime` BETWEEN %s AND %s", (w_from, w_to))
+        days = [d for (d,) in cur.fetchall() if d is not None]
+        if not days:
+            return 0
+        marks = ",".join(["%s"] * len(days))
+        where = f"`{dcol}` IN ({marks})"
+        # `k` takes the newest posting for each content day over ALL time, so a
+        # day the nightly seeder has since refreshed collapses to the nightly
+        # copy. The DELETE is then restricted to rows posted inside this window:
+        # whatever this run inserted may go, and nothing else ever does.
+        join = (f"`{tbl}` v JOIN (SELECT `{dcol}` d, MAX(`posted_datetime`) mx "
+                f"FROM `{tbl}` WHERE {where} GROUP BY `{dcol}`) k "
+                f"ON v.`{dcol}` = k.d AND v.`posted_datetime` < k.mx")
+        cur.execute("DELETE v FROM " + join + " WHERE v." + where
+                    + " AND v.`posted_datetime` BETWEEN %s AND %s",
+                    tuple(days) * 2 + (w_from, w_to))
+        removed = cur.rowcount
+    conn.commit()
+    return removed
+
+
+def parse_deadline(text):
+    """'HH:MM' -> the next datetime at that wall-clock time."""
+    if not text:
+        return None
+    hh, mm = (int(x) for x in text.split(":"))
+    now = datetime.now()
+    when = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if when <= now:
+        when += timedelta(days=1)
+    return when
+
+
+def backfill_report(auth, conn, emil, name, since, until, sleep, reload_,
+                    one_per_day=False, deadline=None):
     tbl = find_table(conn, emil)
     if not tbl:
         return {"emil": emil, "status": "no-table", "postings": 0, "rows": 0}
@@ -194,13 +390,33 @@ def backfill_report(auth, conn, emil, name, since, until, sleep, reload_):
     archives = list_all_archives(auth, emil, since, until)
     if not archives:
         return {"emil": emil, "status": "no-archives", "postings": 0, "rows": 0}
+    window_docs = {doc_id for doc_id, _ in archives}
+    if one_per_day:
+        archives = collapse_to_daily(archives)
 
-    # One-time window pre-clear so the seeder's recent snapshot isn't duplicated.
-    if reload_ or not state["precleared"]:
+    # Pre-clear ONCE PER WINDOW, bounded to that window.
+    #
+    # Bounded, because an open-ended DELETE aimed at September would take every
+    # row from September to today and put back only the window -- which for the
+    # three dead load tables would have destroyed the only rows they still had.
+    #
+    # Per window, because the old single `precleared` flag made every window
+    # after the first skip the DELETE and INSERT on top of rows the nightly
+    # seeder had already written, duplicating every shared day.
+    #
+    # Clearing a window also drops that window's docIds from `done`: their rows
+    # have just been deleted, so "already loaded" is no longer true of them.
+    window_key = f"{since}..{until}"
+    cleared = list(state.get("windows") or [])
+    if reload_ or window_key not in cleared:
         with conn.cursor() as cur:
-            cur.execute(f"DELETE FROM `{tbl}` WHERE `posted_datetime` >= %s",
-                        (since + " 00:00:00",))
+            cur.execute(f"DELETE FROM `{tbl}` WHERE `posted_datetime` >= %s "
+                        f"AND `posted_datetime` <= %s",
+                        (since + " 00:00:00", until + " 23:59:59"))
         conn.commit()
+        state["done"] -= window_docs
+        cleared.append(window_key)
+        state["windows"] = sorted(set(cleared))
         state["precleared"] = True
         save_state(emil, state)
 
@@ -209,6 +425,14 @@ def backfill_report(auth, conn, emil, name, since, until, sleep, reload_):
     for doc_id, posted in archives:
         if doc_id in done:
             continue
+        # The nightly seed steps skip entirely while this lock is fresh, so a
+        # backfill still running at 01:00 costs that night's data for every
+        # product. Stop, save, and let the caller release the lock.
+        if deadline and datetime.now() >= deadline:
+            state["rows"] = state.get("rows", 0) + rows_run
+            save_state(emil, state)
+            return {"emil": emil, "status": "deadline", "postings": postings,
+                    "rows": len(done), "table": tbl}
         try:
             text = S.download_csv(auth, emil, doc_id)
             if not text:
@@ -255,8 +479,13 @@ def backfill_report(auth, conn, emil, name, since, until, sleep, reload_):
 
     state["rows"] = state.get("rows", 0) + rows_run
     save_state(emil, state)
+    surplus = 0
+    if one_per_day and postings:
+        # One posting per posted day is not one per content day for a rolling or
+        # forecast report; fold the extras away now that the window is loaded.
+        surplus = collapse_window(conn, tbl, since, until)
     return {"emil": emil, "status": "ok", "postings": postings,
-            "rows": len(done), "table": tbl}
+            "rows": len(done), "table": tbl, "surplus": surplus}
 
 
 # --- Scope + main ------------------------------------------------------------
@@ -282,16 +511,47 @@ def main():
                     help="b = exclude sub-hourly (default); all = every non-RTD/curated table")
     ap.add_argument("--sleep", type=float, default=0.2, help="seconds between downloads")
     ap.add_argument("--reload", action="store_true", help="ignore state; rebuild the window")
+    ap.add_argument("--auto", action="store_true",
+                    help="self-heal: per report, fill forward from its own newest "
+                         "content date to yesterday (implies --one-per-day)")
+    ap.add_argument("--max-days", type=int, default=10,
+                    help="with --auto, the furthest back a single run will reach")
+    ap.add_argument("--one-per-day", action="store_true",
+                    help="keep only the last posting of each posted day "
+                         "(9.4x cheaper; matches what the nightly seeder stores)")
+    ap.add_argument("--deadline", default=None, metavar="HH:MM",
+                    help="stop cleanly at this wall-clock time and release the "
+                         "lock, so the 01:00 routine is not starved")
     ap.add_argument("--include-giants", action="store_true",
                     help="also backfill the huge per-posting reports in BACKFILL_EXCLUDE")
+    ap.add_argument("--ignore-backfill-lock", action="store_true",
+                    help="run even while another backfill holds the lock")
     args = ap.parse_args()
 
+    # Yield to a backfill already in flight, the way the two seed steps do.
+    # Two of these at once fight over one lock file, the per-account ERCOT rate
+    # limit, and -- where their windows touch -- the same rows.
+    held = None if args.ignore_backfill_lock else foreign_lock()
+    if held:
+        print(f"backfill in progress (pid={held.get('pid')}, "
+              f"since={held.get('started')}, scope={held.get('scope')}) "
+              f"-- yielding. Override with --ignore-backfill-lock.")
+        return 0
+
     catalog = S.load_catalog()
+    if args.auto:
+        args.one_per_day = True
     if args.emils:
         emils = args.emils
     elif args.tier == "all":
         emils = sorted(e for e, p in catalog.items()
                        if not S._is_excluded(p) and e not in S.CURATED_SKIP)
+    elif args.auto:
+        # Only the reports the nightly --date pass is responsible for. The
+        # delayed set is published late by design -- a 60-day disclosure is
+        # always ~61 days "behind" -- so healing it would chase a gap that is
+        # not a gap. --latest already keeps those current.
+        emils = [e for e in tier_b_emils(catalog) if e not in set(S.DELAYED)]
     else:
         emils = tier_b_emils(catalog)
 
@@ -302,9 +562,17 @@ def main():
     user, pwd, key = L.load_credentials()
     auth = S.Auth(user, pwd, key)
 
-    print(f"Backfill {len(emils)} reports  [{args.since} .. {args.until}]  "
-          f"tier={args.tier if not args.emils else 'explicit'}")
-    scope = " ".join(args.emils) if args.emils else f"tier-{args.tier}"
+    deadline = parse_deadline(args.deadline)
+    if deadline:
+        print(f"Deadline {deadline:%Y-%m-%d %H:%M} "
+              f"({(deadline - datetime.now()).total_seconds() / 60:.0f} min from now)")
+    if args.auto:
+        print(f"Self-heal {len(emils)} reports  (up to {args.max_days} days back each)")
+    else:
+        print(f"Backfill {len(emils)} reports  [{args.since} .. {args.until}]  "
+              f"tier={args.tier if not args.emils else 'explicit'}")
+    scope = " ".join(args.emils) if args.emils else (
+        "auto" if args.auto else f"tier-{args.tier}")
     write_lock(f"{scope} [{args.since}..{args.until}]")
     t0 = time.time()
     results = []
@@ -315,19 +583,40 @@ def main():
             if not p:
                 print(f"[{n}/{len(emils)}] {emil:<12} not-data (skip)")
                 continue
+            if emil in MULTI_MEMBER_SKIP:
+                print(f"[{n}/{len(emils)}] {emil:<12} multi-member "
+                      f"(this loader would write the wrong member; skipped)")
+                continue
             if emil in BACKFILL_EXCLUDE and not args.include_giants:
                 print(f"[{n}/{len(emils)}] {emil:<12} excluded-giant "
                       f"(kept at --latest snapshot)")
                 continue
-            print(f"[{n}/{len(emils)}] {emil:<12} {p['name'][:50]}")
+            since, until = args.since, args.until
+            if args.auto:
+                since, until, why = heal_window(conn, emil, date.today(), args.max_days)
+                if since is None:
+                    if why != "current":
+                        print(f"[{n}/{len(emils)}] {emil:<12} {why}")
+                    continue
+                print(f"[{n}/{len(emils)}] {emil:<12} {why}  -> [{since}..{until}]")
+            else:
+                print(f"[{n}/{len(emils)}] {emil:<12} {p['name'][:50]}")
             try:
-                res = backfill_report(auth, conn, emil, p["name"], args.since, args.until,
-                                      args.sleep, args.reload)
+                res = backfill_report(auth, conn, emil, p["name"], since, until,
+                                      args.sleep, args.reload,
+                                      one_per_day=args.one_per_day,
+                                      deadline=deadline)
             except Exception as e:  # noqa: BLE001
                 res = {"emil": emil, "status": f"error: {str(e)[:150]}", "postings": 0, "rows": 0}
+            extra = (f"  -{res['surplus']} surplus"
+                     if res.get("surplus") else "")
             print(f"           -> {res['status']}  postings={res['postings']}  "
-                  f"total_docs={res.get('rows', 0)}  {res.get('table', '')}")
+                  f"total_docs={res.get('rows', 0)}  {res.get('table', '')}{extra}")
             results.append(res)
+            if res["status"] == "deadline":
+                print(f"\n== deadline {args.deadline} reached; stopping so the "
+                      f"nightly routine can run. Re-run the same command to resume.")
+                break
     finally:
         remove_lock()
 
@@ -336,7 +625,12 @@ def main():
     tot = sum(r["postings"] for r in results)
     print(f"\nDone: {ok}/{len(results)} reports, {tot} postings loaded this run, "
           f"{(time.time()-t0)/60:.1f} min.")
+    # 5 = stopped at the deadline with work still to do. The caller must tell
+    # this apart from a clean finish: a sequence of windows has to stop here,
+    # not start the next one -- whose own --deadline HH:MM would resolve to
+    # tomorrow and run straight through the night (seen 2026-11-27).
+    return 5 if any(r["status"] == "deadline" for r in results) else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)

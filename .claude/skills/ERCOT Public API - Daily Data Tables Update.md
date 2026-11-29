@@ -39,6 +39,7 @@ cleanly to SQL tables; the rest (reports, notices) are out of scope here.
 | Path | Applies to | How it loads |
 |------|-----------|--------------|
 | **daily** (`_seed_daily`) | daily / hourly / event reports | One posting holds the whole content day. It finds the newest posting containing `--date`, keys the table on that report's own DATE column, and reloads just that content-date. |
+| **multi-report** (`_seed_latest_multi`) | products in `MULTI_MEMBER` | See below: one EMIL id, several reports. Loads **every** `.csv` member of a posting, each into its own table. |
 | **high-freq** (`_seed_highfreq`) | 5-min, 15-min, per-SCED (`HIGHFREQ_MARKERS`) | These post a small slice every few minutes, so chasing a specific past day would blow the download budget. It ingests the **newest `HF_POSTINGS` (24) postings** — the current rolling window — keeps every column verbatim (the interval timestamp is preserved as text so sub-hour resolution survives), and adds a derived `content_date` DATE for indexing/dedup. |
 
 Both paths are **idempotent**: they DELETE the content-date(s) they're about to
@@ -51,7 +52,94 @@ the archive posting, `loaded_at`, and an index on the content-date column.
 > deliberate bound to keep the nightly job fast. For a full historical backfill
 > of one report, use `backfill_report_archive.py` (as done for NP3-560-CD).
 
-## The daily job (three steps, in order)
+## One EMIL id is not one table
+
+Some products post **several distinct reports under a single EMIL id**, and the
+original loader took the *first* `.csv` member of the zip. That assumption cost
+eleven weeks of data before anyone noticed, because the failure was invisible
+(see the exit-code contract below).
+
+| Product | What the posting really contains |
+|---|---|
+| **NP3-911-ER** 2-Day DAM AS Reports | **27 CSVs in one zip**: aggregated DAM AS offers, cleared AS, self-arranged AS — each × 9 services (REGUP, REGDN, NSPIN, NSPNM, RRSPFR/UFR/FFR, ECRSS, ECRSM). ~34,000 rows a day. |
+| **NP4-197-M** RTM Price Corrections | One member per posting, but a **different correction type each time**: SPLMP, EBLMP, SOGLMP, SOGPrice, SPP, ShadowPrice, MCPC_SCED, MCPC_SPP. |
+
+Three rules came out of it:
+
+- **Never trust the first member.** NP3-911-ER's first member is
+  `2d_Agg_DAM_AS_Offers_NSPNM`, which is **empty every single day** — Non-Spin
+  Non-Modeled is rarely offered. The loader read an empty report, paged back to
+  an older posting, and then collided with the table it had built from a
+  different member: `Unknown column 'total_self_arranged_as_ecrss'`.
+- **A member *name* is not a table identity either.** ERCOT changes a file's
+  columns while keeping its name — NP4-197-M's EBLMP file went from
+  `(electricalbus, lmporiginal, lmpcorrected)` to capped/uncapped variants. So
+  `resolve_layout_table()` compares the CSV's columns against the table's and
+  sends a non-matching layout to `<tbl>_v2`, `_v3`, … One table per member
+  **layout**, not per member name.
+- **`MULTI_MEMBER` maps emil → postings to walk per run**, because the two
+  products need opposite breadth. NP3-911-ER is `1`: one posting is a whole day
+  of all 27 members. NP4-197-M is `25`: each posting is a different report, so
+  stopping at the first would load one layout and never see the other seven.
+
+Adding a multi-report product means adding it to `MULTI_MEMBER` with a posting
+budget — not extending `download_csv`, which single-report products rely on.
+
+Before trusting any new product, look inside one posting first:
+
+```python
+z = zipfile.ZipFile(io.BytesIO(r.content))
+for n in z.namelist():
+    rows = list(csv.reader(io.StringIO(z.read(n).decode("utf-8", "replace"))))
+    print(n, len(rows) - 1, rows[0] if rows else [])
+```
+
+If that prints more than one `.csv`, or the first one has 0 data rows, it is a
+multi-report product.
+
+## Exit codes: a step that loads nothing must not return 0
+
+`run_routine.py` reads `0 -> OK`, `3 -> BUDGET`, `5 -> DEADLINE`, anything else
+`-> FAIL(n)`. A FAIL does not abort the run; it is counted in the summary.
+BUDGET and DEADLINE are both "stopped on purpose with work left" and are tallied
+apart from failures.
+
+The seeder used to return 0 unconditionally, so the routine printed `-> OK`
+directly beneath its own `Seeded 28/30` line and two products stayed broken from
+early September to 2026-11-24. It returns 1 when any product's status starts with
+`error:` -- and, since 2026-11-26, also for the statuses that report success while
+loading nothing:
+
+| Status | Why it is a failure |
+|---|---|
+| `date-not-found` | asked for a day and no posting carried it |
+| `no-archives` | the product listed no postings at all in the window |
+| `empty` | a posting was found and held no rows |
+| `cap-*` | gave up after MAX_DOWNLOADS without a match |
+| `Seeded 0/N` | the whole pass loaded nothing (2026-09-07 did this and exited 0) |
+
+`date-not-found` ran every night for NP6-344/345/346 from 2026-11-08 while the
+step exited 0, and the three tables stayed dead for eighteen days. Before
+concluding the loader is broken, check the product's posting time against the
+run time: those three publish at 05:50, after the routine has finished.
+
+Deliberate skips stay silent and still exit 0: `delayed-skip`, `exists-skip`,
+`curated-skip` and `rtd-excluded` are decisions, not failures.
+
+## Order: market data runs FIRST
+
+The PUBAPI block used to be steps 44-46 of 55, behind every AI summarisation
+step. On 2026-11-04 the run was cut off at step 20 and that night's market data
+was simply lost; the same happened on 11-05 and 10-14, and 28 nights with no run
+at all in September compounded it into a 29-day hole across 84 tables. Since
+2026-11-26 the block is steps 1-5 of 56. Summaries can be regenerated from
+documents already on disk; a day of ERCOT postings cannot be regenerated once it
+ages out of the archive.
+
+Note that moving it earlier does NOT help the 05:50 reports -- it puts the run
+further ahead of their posting time, not closer. `--auto` is what recovers those.
+
+## The daily job (four steps, in order)
 
 These run automatically inside `Database Codes/run_routine.py` on a full run
 (the ERCOT PUBLIC API block), between the market/stakeholder tracks and the web
@@ -79,13 +167,115 @@ This job is registered under the Windows task **"Power.Talks Daily Refresh"**
 
 ### Backfill lock
 
-The seed steps yield to a running historical backfill so the two don't fight over
-the same tables and the ERCOT rate limit. `backfill_all_reports.py` writes
-`Documents Database/STATS.ILLUSTRATOR/_backfill.lock` (refreshing its mtime as it
-works); any `seed_data_product_tables.py` run sees a **fresh** lock and skips with
-a message. A lock older than `LOCK_STALE_SECONDS` (30 min) means the backfill
-died and is ignored automatically. Force a seed through with
-`--ignore-backfill-lock`.
+All three PUBAPI load steps yield to a running historical backfill so they don't
+fight over the same tables and the ERCOT rate limit. `backfill_all_reports.py`
+writes `Documents Database/STATS.ILLUSTRATOR/_backfill.lock` (refreshing its
+mtime as it works); a `seed_data_product_tables.py` run -- or another
+`backfill_all_reports.py` run -- sees a **fresh** lock and skips with a message.
+A lock older than `LOCK_STALE_SECONDS` (30 min) means the backfill died and is
+ignored automatically. Force either through with `--ignore-backfill-lock`.
+
+Three rules the lock earned the hard way on 2026-11-27, when the August window
+was still running at 01:09 as the routine started:
+
+- **The lock is owned.** `remove_lock()` deletes it only if the recorded pid is
+  the caller's. It used to delete whatever it found, so the heal step released
+  the August backfill's lock when it finished at 01:23 and left 23 hours of
+  backfill running with nothing protecting it.
+- **The heal yields too.** Step 4 is `backfill_all_reports.py`, and it did not
+  check the lock before -- it wrote its own over the backfill's. The seeds
+  skipped correctly that night (printing `-> OK in 0.3s` twice), so the only
+  reason no data was lost is that the heal happened to cover the same ground:
+  `38/38 reports, 97 postings`.
+- **The lock is written atomically** (temp file + `os.replace`). A plain
+  `open("w")` truncates first, and a reader landing in that window read an empty
+  file as "no lock".
+
+Staleness, not `os.kill(pid, 0)`, is the liveness test. On Windows `os.kill`
+does not probe -- it calls `TerminateProcess` -- so a naive liveness check would
+kill the very backfill it was asking about.
+
+## Filling a hole: backfill_all_reports.py
+
+The nightly passes only ever move forward. `--date` asks for yesterday and
+`--latest --delayed` takes the newest posting; neither repairs a day that was
+missed. `backfill_all_reports.py` is the repair tool, and four of its behaviours
+will bite if you do not know them.
+
+**It yields the nightly run, so schedule around it.** Both seed steps skip
+entirely while `Documents Database/STATS.ILLUSTRATOR/_backfill.lock` is fresh,
+and the backfill refreshes that lock every 25 postings. A backfill still running
+when the routine reaches the seed steps costs that night's data for all 98
+products. Use `--deadline HH:MM`: it saves state, releases the lock and exits
+**5**, so the caller can tell a deadline stop from a clean finish.
+
+`--deadline HH:MM` resolves to the NEXT occurrence of that time, so a step that
+starts at 01:03 with `--deadline 00:30` gets a 23-hour runway, not a 27-minute
+one. A script running several windows in turn must therefore stop on exit 5
+instead of starting the next one -- which is what `run_backfill_windows.sh` does
+(and what the old `run_phase1.sh` did not, on 2026-11-27).
+
+**Windows are POSTED dates, not content dates**, and the two differ by a day in
+both directions: a day-ahead report posts the day before the day it describes, a
+next-morning actuals report the day after. Open the window a day wider on each
+side than the content days you want.
+
+**`--one-per-day` is what you want, and it is not literally one per day.** The
+flag keeps the last posting of each posted day, which is 9.4x fewer downloads
+than every posting and leaves the filled days the same shape as the days the
+nightly seeder writes either side of them. But a posting is not one content day:
+GEN-55's 11-05 file carries 11-04, 11-05 and 11-06, and a seven-day forecast
+carries seven, so a week of posted days leaves three to seven copies of each
+content day. `collapse_window()` runs automatically after each report and folds
+each content day down to its newest posting. It deletes only rows posted inside
+the window -- never anything older -- because the July 2026 backfill deliberately
+kept every forecast vintage, and a rule that merely kept "the newest per content
+day" proposed deleting 224,775 of np3_161's legitimate vintages.
+
+**State is per window.** `_backfill_all_state.json` records which windows have
+been pre-cleared and which docIds are loaded. The pre-clear DELETE is bounded to
+its own window; it used to be `WHERE posted_datetime >= since` with no upper
+bound, which on a report with no state file would have deleted everything from
+`since` to today and reloaded only the window.
+
+Two sets of products it refuses:
+
+- `MULTI_MEMBER_SKIP` (NP3-911-ER, NP3-906-EX, NP4-197-M). This loader still
+  calls `download_csv()`, which returns the first `.csv` member, and
+  `find_table()`, which returns the alphabetically first table -- so it would
+  write one member's rows into another member's table. `--include-giants` does
+  not override this. Teaching it `download_members()` + `resolve_layout_table()`
+  is the fix.
+- `BACKFILL_EXCLUDE`, the six reports whose postings run to ~1.5M rows each.
+
+**NP3-560-CD cannot go through this tool at all**, and the failure is silent.
+Its table was built by `backfill_report_archive.py` with hand-written column
+names (`delivery_date`, `hour_ending`, `system_total`), while the generic path
+matches CSV headers through `_snake()`, which produces `deliverydate`,
+`hourending`, `systemtotal`. Every unmatched column is inserted as NULL and
+nothing errors. It needs a column alias map before it can be wired into the
+routine.
+
+### Self-heal: `--auto`
+
+`--auto` asks each table for its own newest content day and fills forward from
+there, one posting per day, at most `--max-days` (default 10). On a healthy
+night that is roughly forty `SELECT MAX()` queries and no downloads at all; the
+night after a miss it loads exactly the days that were missed. It is step 4 of
+the routine.
+
+It fills from the OLDEST missing day forward, deliberately. Capping by jumping
+the window to the last ten days heals a one-night miss but strands everything
+older behind a table that now reports itself current -- NP3-560-CD, 91 days
+behind, would have had ten days restored and 81 abandoned. Walking forward
+closes a long hole a chunk per night.
+
+Scope is tier B minus the delayed set, because a 60-day disclosure is always
+~61 days "behind" by design and `--latest` already keeps it current.
+
+`--auto` also retires the 05:50 problem without a special case: NP6-344/345/346
+publish after the routine finishes, so their day lands on the following night's
+heal instead of being lost.
 
 ## Run it by hand
 
@@ -159,6 +349,14 @@ or the `ERCOT_API_*` env vars — see the *List EMIL Products* skill.
   note above. Raise `HF_POSTINGS` for a wider nightly window, or backfill.
 - **`cap-60-no-match`** (daily path) → the report's date column isn't being
   detected; check the CSV header and the hints in `DATE_HEADER_HINTS`.
+- **`Unknown column '<x>' in 'field list'`** → the product posts more than one
+  report layout and the table was built from a different one. Do **not** add the
+  column: list the zip's members (snippet above), add the emil to
+  `MULTI_MEMBER`, and let each layout get its own table. Retrying cannot help —
+  this error is permanent until the layout question is settled.
+- **`N table(s) from M posting(s), K empty member(s)`** → normal for a
+  multi-report product. An empty member creates no table; it gets one the first
+  day it carries data.
 - **DB unreachable** → the checklist step degrades gracefully (writes the CSV
   with blank labels); the seed step will error for that product but the batch
   continues. Start WAMP/MySQL and re-run.
