@@ -65,7 +65,32 @@ def backfill_lock_active():
     return True, info
 
 MAX_DOWNLOADS = 60        # safety cap on postings pulled per report
-HF_POSTINGS = 24          # high-freq: how many newest postings to ingest per run
+# High-freq: how many newest postings to ingest per run. A 15-minute report
+# publishes 96 postings a day, and the nightly run fires after midnight, so
+# covering all of the *previous* day needs 96 + (run time past midnight)/15.
+# 120 postings = 30 hours, which covers a full previous day for any run that
+# finishes by ~06:00. At a measured ~0.32 s/posting this costs roughly 4.5 min
+# a night across the high-frequency products. The old value of 24 captured only
+# the final 6 hours of each day — see _load_rolling for the other half of that.
+HF_POSTINGS = 120
+
+# 120 postings covers a day only for a CHRON product: 120 x 15 min = 30 h. An
+# "Event - Per SCED Run" product posts ~289 times a day, so 120 postings reach
+# back about 10 hours and those tables were ~70% complete EVERY night, which is
+# what the coverage audit kept reporting as 58-66% on np6_322/323/327/328/332
+# and np6_915. 300 covers a full day of SCED runs with room for a late run.
+#
+# Only the cheap ones are raised. NP6-787-CD (LMPs by electrical bus, ~9k rows a
+# posting, 2.6M a day) and NP6-788-CD would add ~3.7M rows a night for the same
+# change; they stay at 120 until that is a decision of its own.
+HF_POSTINGS_BY_EMIL = {
+    "NP6-322-CD": 300,   # SCED System Lambda                    ~1 row/posting
+    "NP6-323-CD": 300,   # Real-Time Price Adders by SCED Interval
+    "NP6-327-CD": 300,   # LMP by SOG Including Price Adders      ~494 rows/posting
+    "NP6-328-CD": 300,   # Total Capability of Resources Available
+    "NP6-332-CD": 300,   # Real-Time Clearing Prices for Capacity by SCED (MCPC)
+    "NP6-915-CD": 300,   # Summary Report of HDL and LDL
+}
 LIST_PAGE = 1000
 WINDOW_BEFORE = 8         # days before target to search (covers 7-day forecasts / DAM)
 WINDOW_AFTER = 1          # days after target (covers next-morning actuals postings)
@@ -170,7 +195,83 @@ def list_archives(auth, emil, dfrom, dto):
                          "postDatetimeTo": dto + "T23:59:59", "size": LIST_PAGE})
     for a in r.json().get("archives", []):
         out.append((a["docId"], a["postDatetime"].replace("T", " ").split(".")[0]))
+    # ERCOT returns these newest-first today, but nothing in the contract says
+    # it must. Every caller takes the first N as "the most recent N", so make
+    # that true by construction rather than by luck.
+    out.sort(key=lambda p: p[1], reverse=True)
     return out
+
+
+# ── Multi-report products ────────────────────────────────────────────────────
+# An EMIL id is not a table. Some products post SEVERAL distinct reports under
+# one id, and download_csv() returns only the FIRST .csv member of the zip:
+#
+#   NP3-911-ER  2-Day DAM AS Reports     27 CSVs/posting: aggregated DAM AS
+#                                        offers, cleared AS and self-arranged AS,
+#                                        each x 9 services. ~34k rows/day.
+#   NP3-906-EX  2-Day SCED AS Disclosure  9 CSVs/posting: aggregated SCED AS
+#                                        offers per service. ~280k rows/day.
+#   NP4-197-M   RTM Price Corrections    one member per posting, but a different
+#                                        correction type each time (SPLMP, EBLMP,
+#                                        SOGLMP, SOGPrice, SPP, ShadowPrice,
+#                                        MCPC_SCED, MCPC_SPP).
+#
+# Two ways this bit. NP3-911-ER's first member is `2d_Agg_DAM_AS_Offers_NSPNM`,
+# which is empty EVERY day -- Non-Spin Non-Modeled is rarely offered -- so the
+# loader read an empty report, paged back to an older posting, and then collided
+# with the table it had built from a different member ("Unknown column"). It and
+# NP4-197-M had loaded nothing since early September. NP3-906-EX is the quiet
+# version and far easier to miss: its first member always has data, so nothing
+# ever errored -- it simply loaded 45k of each day's ~280k rows and discarded the
+# other eight services.
+#
+# The value is how many postings to walk per run, and the two cases want opposite
+# breadth. NP3-911-ER and NP3-906-EX are 1: one posting is a whole day of every
+# member. NP4-197-M needs several, because each posting is a different report --
+# but only a few: its postings are large (one EBLMP file is ~115k rows) and it
+# has a backlog of historical corrections, so walking 25 a night added ~40
+# minutes to the routine. At 5, with postings already held skipped, the backlog
+# drains over a few weeks and a quiet night costs seconds.
+# emil -> how many of the newest postings to scan per run. A multi-member
+# product posts each layout as its own zip, so one posting is never the whole
+# report and "keep the newest posting" silently drops the others.
+#
+# NP4-196-M (DAM Price Corrections) was missing from this map until 2026-11-28.
+# It posts three layouts -- DAM_EBLMP, DAM_SPP and DAM_MCPC -- and the delayed
+# pass kept whichever was newest, which was EBLMP in both correction events on
+# record (2025-12-08 and 2026-11-18). The SPP and ancillary-service MCPC
+# corrections were never stored at all. 8 covers a whole correction burst: the
+# 2026-11-18 event ran to 7 postings.
+MULTI_MEMBER = {"NP3-911-ER": 1, "NP3-906-EX": 1, "NP4-197-M": 5, "NP4-196-M": 8}
+
+
+def member_slug(member):
+    """Table suffix for one zip member: the report's own name, minus ERCOT's CDR
+    wrapper and the date stamps.
+
+      2d_Cleared_DAM_AS_ECRSS-24-NOV-26.csv                -> 2d_cleared_dam_as_ecrss
+      cdr.00013045.0...0.20260901.143905.pricecorrection_RTM_EBLMP_20260901_to_20260901_NP4197.csv
+                                                           -> pricecorrection_rtm_eblmp
+    """
+    base = re.sub(r"\.csv$", "", os.path.basename(member), flags=re.I)
+    m = re.match(r"^cdr\.[0-9.]+\.(.+)$", base, flags=re.I)
+    if m:
+        base = m.group(1)
+    base = re.sub(r"_\d{8}_to_\d{8}(_NP[0-9A-Za-z]+)?$", "", base)
+    base = re.sub(r"[-_]\d{1,2}[-_][A-Za-z]{3}[-_]\d{2,4}$", "", base)
+    base = re.sub(r"_\d{8}$", "", base)
+    return _snake(base)[:48].rstrip("_")
+
+
+def download_members(auth, emil, doc_id):
+    """Every .csv member of one archive posting, as [(member_name, text)]."""
+    url = f"{L.REPORTS_URL}/archive/{emil.lower()}"
+    r = _get(url, auth, {"download": doc_id})
+    if r.content[:2] != b"PK":
+        return []
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    return [(n, z.read(n).decode("utf-8", "replace"))
+            for n in z.namelist() if n.lower().endswith(".csv")]
 
 
 def download_csv(auth, emil, doc_id):
@@ -325,11 +426,20 @@ def table_name(emil, name):
 # --- Per-report seed ---------------------------------------------------------
 
 def _create_and_load(conn, tbl, col_defs, content_date_col, insert_names,
-                     rows_values, delete_dates):
+                     rows_values, delete_dates, delete_posts=None):
     """Create `tbl` (if needed) and idempotently load rows_values, first clearing
-    the content-dates being loaded. col_defs is [(col, sql_type)] for the report
-    columns between posted_datetime and loaded_at; content_date_col is the DATE
-    column to index/dedup on; insert_names are the insert column order."""
+    whatever this batch is about to replace. col_defs is [(col, sql_type)] for the
+    report columns between posted_datetime and loaded_at; content_date_col is the
+    DATE column to index on; insert_names are the insert column order.
+
+    Clearing happens one of two ways:
+      delete_posts  — replace exactly the postings in this batch, leaving every
+                      other posting for the same day untouched. Required for
+                      sub-hourly reports, where one day is assembled from 96
+                      separate postings across many runs.
+      delete_dates  — replace whole content-dates. Right for once-daily reports,
+                      where a posting *is* the day and a later one supersedes it.
+    """
     cols_sql = ",\n  ".join(f"`{c}` {t}" for c, t in col_defs)
     ddl = (
         f"CREATE TABLE IF NOT EXISTS `{tbl}` (\n"
@@ -346,7 +456,11 @@ def _create_and_load(conn, tbl, col_defs, content_date_col, insert_names,
               f") VALUES ({placeholders})")
     with conn.cursor() as cur:
         cur.execute(ddl)
-        if delete_dates:
+        if delete_posts:
+            ph = ",".join(["%s"] * len(delete_posts))
+            cur.execute(f"DELETE FROM `{tbl}` WHERE `posted_datetime` IN ({ph})",
+                        list(delete_posts))
+        elif delete_dates:
             ph = ",".join(["%s"] * len(delete_dates))
             cur.execute(f"DELETE FROM `{tbl}` WHERE `{content_date_col}` IN ({ph})",
                         list(delete_dates))
@@ -422,14 +536,20 @@ def _seed_daily(auth, conn, emil, name, target):
 
 def _seed_highfreq(auth, conn, emil, name, target):
     """Sub-hourly reports (5/15-min, per-SCED) post a tiny slice every few
-    minutes; assembling a specific past day would blow the download budget. We
-    instead ingest the newest HF_POSTINGS postings (the current rolling window),
-    keep every column verbatim (the interval timestamp is preserved as text so
-    sub-hour resolution survives), and add a derived `content_date` DATE for
-    indexing/dedup. Reloads only the content-dates seen (idempotent)."""
+    minutes. We ingest the newest HF_POSTINGS postings (or this product's own
+    cap from HF_POSTINGS_BY_EMIL) — sized to span a whole operating day — keep every column verbatim (the interval timestamp is
+    preserved as text so sub-hour resolution survives), and add a derived
+    `content_date` DATE for indexing.
+
+    Replaces only the postings it just fetched, so intervals already stored for
+    the same day survive. Replacing by content-date instead would delete them:
+    a run straddling midnight writes two dates, and the next night's run would
+    clear whatever the previous one had stored for the later of the two."""
     import csv as _csv
     tgt_date = datetime.strptime(target, "%Y-%m-%d").date()
-    dfrom = (tgt_date - timedelta(days=1)).strftime("%Y-%m-%d")
+    # Two days back, so the HF_POSTINGS reach (30 h) is bounded by the cap and
+    # not by a listing window that happens to be shorter than it.
+    dfrom = (tgt_date - timedelta(days=2)).strftime("%Y-%m-%d")
     dto = (datetime.now().date() + timedelta(days=1)).strftime("%Y-%m-%d")
 
     archives = list_archives(auth, emil, dfrom, dto)
@@ -439,8 +559,9 @@ def _seed_highfreq(auth, conn, emil, name, target):
     header = date_col = None
     collected = []          # [(posted_datetime, row)]
     seen = set()
+    cap = HF_POSTINGS_BY_EMIL.get(emil, HF_POSTINGS)
     for n, (doc_id, post_dt) in enumerate(archives, 1):
-        if n > HF_POSTINGS:
+        if n > cap:
             break
         try:
             text = download_csv(auth, emil, doc_id)
@@ -466,14 +587,22 @@ def _seed_highfreq(auth, conn, emil, name, target):
     if not collected:
         return {"emil": emil, "status": "empty", "rows": 0, "table": None}
 
-    return _load_rolling(conn, emil, name, header, date_col, collected)
+    return _load_rolling(conn, emil, name, header, date_col, collected,
+                         by_posting=True)
 
 
-def _load_rolling(conn, emil, name, header, date_col, collected):
+def _load_rolling(conn, emil, name, header, date_col, collected, by_posting=False,
+                  tbl_override=None):
     """Shared tail for the rolling / latest loaders: keep every CSV column
     verbatim (any interval timestamp is preserved as text, not collapsed to a
-    DATE) and add a derived `content_date` DATE for indexing/dedup, then reload
-    just the content-dates present (idempotent). `collected` is [(post_dt, row)]."""
+    DATE) and add a derived `content_date` DATE for indexing. `collected` is
+    [(post_dt, row)].
+
+    by_posting=True replaces only the postings in this batch — the sub-hourly
+    case, where a day is built from 96 postings gathered over many runs and
+    clearing the whole date would throw away everything already collected.
+    by_posting=False replaces the content-dates present, which is what a
+    once-daily or superseding report wants. Either way the load is idempotent."""
     types = infer_types(header, [r for _pd, r in collected])
     if date_col is not None:
         c, _t, _k = types[date_col]
@@ -498,9 +627,11 @@ def _load_rolling(conn, emil, name, header, date_col, collected):
 
     rows_values = [build(pd, r) for pd, r in collected]
     loaded_dates = sorted({v[-1] for v in rows_values})
-    tbl = table_name(emil, name)
+    loaded_posts = sorted({pd for pd, _r in collected}) if by_posting else None
+    tbl = tbl_override or table_name(emil, name)
     _create_and_load(conn, tbl, col_defs, "content_date", insert_names,
-                     rows_values, loaded_dates)
+                     rows_values, None if loaded_posts else loaded_dates,
+                     delete_posts=loaded_posts)
     return {"emil": emil, "status": "ok", "rows": len(collected),
             "table": tbl, "posted": collected[0][0]}
 
@@ -547,6 +678,114 @@ def _seed_latest(auth, conn, emil, name, last_post=None, lookback_days=45):
                              [(post_dt, r) for r in body])
 
     return {"emil": emil, "status": "empty", "rows": 0, "table": None}
+
+
+def resolve_layout_table(conn, tbl, cols):
+    """One table per member LAYOUT, not per member name.
+
+    ERCOT reuses a report's file name across column changes -- NP4-197-M's
+    EBLMP file grew from (electricalbus, lmporiginal, lmpcorrected) to
+    (electricalbus, cappedlmporiginal, uncappedlmporiginal, ...) -- so the member
+    name alone is not a table identity, and loading an older posting into the
+    newer table fails with "Unknown column". Returns `tbl` when it is absent or
+    its columns match this CSV, otherwise the first `tbl_v2`, `tbl_v3`, ... that
+    does. None means too many variants: the caller skips the member rather than
+    failing the whole product."""
+    want = set(cols)
+    for n in range(1, 10):
+        cand = tbl if n == 1 else f"{tbl}_v{n}"
+        with conn.cursor() as cur:
+            cur.execute("SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema=DATABASE() AND table_name=%s", (cand,))
+            have = {r[0] for r in cur.fetchall()}
+        if not have:
+            return cand
+        if have - {"id", "posted_datetime", "content_date", "loaded_at"} == want:
+            return cand
+    return None
+
+
+def _seed_latest_multi(auth, conn, emil, name, last_post=None, lookback_days=45,
+                       max_postings=1):
+    """Latest posting of a multi-report product: load EVERY member that carries
+    data, each into its own table named after the member. An empty member is
+    skipped rather than taken for an empty posting -- guessing which single
+    member was "the" report is what broke NP3-911-ER and NP4-197-M."""
+    import csv as _csv
+    today = datetime.now().date()
+    ref = today
+    if last_post:
+        try:
+            ref = min(today, datetime.strptime(last_post[:10], "%Y-%m-%d").date())
+        except ValueError:
+            pass
+    dfrom = (ref - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
+    dto = (ref + timedelta(days=1)).strftime("%Y-%m-%d")
+    archives = list_archives(auth, emil, dfrom, dto)
+    if not archives:
+        return {"emil": emil, "status": "no-archives", "rows": 0, "table": None}
+
+    stem = emil.lower().replace("-", "_")
+
+    # Postings this product has already ingested. Without this, NP4-197-M walks
+    # its 25-posting budget from scratch every night -- around 100k rows a
+    # posting for a report that has not been published since 2026-09-01. The
+    # catch-up is a one-off; the nightly should only fetch what is new.
+    with conn.cursor() as cur:
+        cur.execute("SELECT table_name FROM information_schema.tables "
+                    "WHERE table_schema=DATABASE() AND table_name LIKE %s", (f"{stem}%",))
+        own_tables = [r[0] for r in cur.fetchall()]
+    seen_posts = set()
+    for t in own_tables:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(f"SELECT DISTINCT `posted_datetime` FROM `{t}`")
+                seen_posts |= {str(r[0]) for r in cur.fetchall()}
+        except Exception:
+            pass                          # a table without the column: ignore it
+
+    loaded, rows_total, empty = [], 0, 0
+    postings_done = skipped_layouts = already = 0
+    for n, (doc_id, post_dt) in enumerate(archives, 1):
+        if n > MAX_DOWNLOADS or postings_done >= max_postings:
+            break
+        if str(post_dt) in seen_posts:
+            already += 1
+            continue
+        try:
+            members = download_members(auth, emil, doc_id)
+        except Exception:
+            continue                      # a corrupt posting must not abort the report
+        for mname, text in members:
+            allrows = list(_csv.reader(io.StringIO(text)))
+            if len(allrows) < 2:
+                empty += 1
+                continue
+            header, body = allrows[0], allrows[1:]
+            slug = member_slug(mname)
+            base = f"{stem}_{slug}" if slug else stem
+            cols = [c for c, _t, _k in infer_types(header, body)]
+            tbl = resolve_layout_table(conn, base, cols)
+            if tbl is None:
+                skipped_layouts += 1
+                continue
+            date_col = detect_any_date_column(header, body)
+            res = _load_rolling(conn, emil, name, header, date_col,
+                                [(post_dt, r) for r in body], tbl_override=tbl)
+            loaded.append(res["table"])
+            rows_total += res["rows"]
+        if loaded:
+            postings_done += 1            # a posting that yielded data counts
+    if not loaded:
+        if already:
+            return {"emil": emil, "status": "ok", "rows": 0,
+                    "table": f"up to date, {already} posting(s) already held"}
+        return {"emil": emil, "status": "empty", "rows": 0, "table": None}
+    return {"emil": emil, "status": "ok", "rows": rows_total,
+            "table": f"{len(set(loaded))} table(s) from {postings_done} posting(s)"
+                     + (f", {empty} empty member(s)" if empty else "")
+                     + (f", {skipped_layouts} layout(s) skipped" if skipped_layouts else "")
+                     + (f", {already} already held" if already else "")}
 
 
 def seed_one(auth, conn, emil, name, target, high_freq=False):
@@ -670,8 +909,13 @@ def main():
             continue
         try:
             if args.latest:
-                res = _seed_latest(auth, conn, emil, p["name"],
-                                   last_post=p.get("lastPostDatetime"))
+                if emil in MULTI_MEMBER:
+                    res = _seed_latest_multi(auth, conn, emil, p["name"],
+                                             last_post=p.get("lastPostDatetime"),
+                                             max_postings=MULTI_MEMBER[emil])
+                else:
+                    res = _seed_latest(auth, conn, emil, p["name"],
+                                       last_post=p.get("lastPostDatetime"))
             else:
                 res = seed_one(auth, conn, emil, p["name"], args.date,
                                high_freq=_is_highfreq(p))
@@ -684,9 +928,39 @@ def main():
 
     conn.close()
     ok = sum(1 for r in results if r["status"] == "ok")
+    # Seeding nothing at all is a failed pass even when no single product
+    # errored: 2026-09-07 logged "Seeded 0/97 tables" and still exited 0.
+    if results and ok == 0:
+        print("\nSeeded 0 tables: treating the whole pass as failed.")
     print(f"\nSeeded {ok}/{len(results)} tables "
           + (f"(latest available)." if args.latest else f"for {args.date}."))
 
+    # A status that is not an `error:` but still loaded nothing is a failure
+    # too, and the quieter kind. `date-not-found` was printed for NP6-344/345/346
+    # every night from 2026-11-08 while this returned 0 and the routine wrote
+    # "-> OK" above it; the three tables stayed dead for eighteen days. These
+    # statuses all mean "we asked and came back empty-handed", which is never
+    # normal for a product the caller named. Deliberate skips stay silent:
+    # delayed-skip, exists-skip, curated-skip and rtd-excluded are decisions.
+    BARREN = ("date-not-found", "no-archives", "empty", "not-data")
+    errs = [r for r in results
+            if str(r["status"]).startswith(("error:", "cap-"))
+            or str(r["status"]) in BARREN]
+    # A per-product failure used to leave the exit code at 0, so the nightly
+    # routine printed "-> OK" over "Seeded 28/30" and two products went unloaded
+    # from early September to late November without anyone seeing it. Skips
+    # (delayed / exists / curated) are normal; an `error:` is not.
+    if errs:
+        print(f"\n{len(errs)} product(s) FAILED to load:")
+        for r in errs:
+            print(f"  {r['emil']:<12} {r['status']}")
+        print("A column mismatch is not transient: the stored table layout no "
+              "longer matches what ERCOT posts. Reconcile the table, don't retry.")
+        print("`date-not-found` usually means the target day is published later "
+              "than this run: check the product's posting time against the run "
+              "time before assuming the loader is broken.")
+    return 1 if (errs or (results and ok == 0)) else 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
