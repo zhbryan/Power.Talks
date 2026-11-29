@@ -230,7 +230,11 @@ MAX_TEXT = 14000                  # same prompt size the MKT summarizer uses
 
 _REPORT_KEYS = ("executive_summary", "sponsor", "company")
 _SUMM_DIR = os.path.join(DB_DIR, "summarize_MKT_Rules")
-_run_state = {"left": None, "stop": False}
+# `stop` says the run ended early; `reason` says whether that was the planned
+# end (the nightly budget was spent — a success) or a real fault (the AI backend
+# stopped answering). They exit with different codes so the routine's summary
+# can tell a finished night from a broken one.
+_run_state = {"left": None, "stop": False, "reason": None}
 _ai_usage = {"calls": 0, "in": 0, "out": 0, "cost": 0.0, "fails": 0, "consec": 0}
 _ai_client = None
 _office = {"word": None, "word_n": 0, "ppt": None, "ppt_n": 0}
@@ -447,6 +451,7 @@ def build_document_reports(committee, full_name, date, folder, ai=False, prev=No
                 pass                      # budget spent / backend unavailable
             elif _run_state["left"] is not None and _run_state["left"] <= 0:
                 _run_state["stop"] = True
+                _run_state["reason"] = "budget"
             else:
                 rep = ai_document_report(
                     extract_text_any(os.path.join(folder, fname)),
@@ -460,6 +465,7 @@ def build_document_reports(committee, full_name, date, folder, ai=False, prev=No
                     print(f"    [AI] {fname}")
                 if _ai_usage["consec"] >= STOP_AFTER_CONSEC_FAILS:
                     _run_state["stop"] = True
+                    _run_state["reason"] = "backend"
         out.append(entry)
     return out
 
@@ -562,9 +568,13 @@ def main():
                     errors += 1
                     print(f"  ERROR {abbr}/{date}: {e}")
                 if _run_state["stop"]:
-                    print("  [stop] AI budget spent or backend unavailable after "
-                          f"{_ai_usage['calls']} call(s); the remaining documents "
-                          "keep their blanks and are picked up by the next run.")
+                    why = ("nightly AI budget spent"
+                           if _run_state["reason"] == "budget"
+                           else f"AI backend unavailable after "
+                                f"{_ai_usage['fails']} failure(s)")
+                    print(f"  [stop] {why} after {_ai_usage['calls']} call(s); "
+                          "the remaining documents keep their blanks and are "
+                          "picked up by the next run.")
                     break
             if _run_state["stop"]:
                 break
@@ -579,6 +589,8 @@ def main():
               f"${_ai_usage['cost']:.4f} list-equivalent "
               f"({os.environ.get('POWERTALKS_AI_MODEL') or AI_MODEL}), "
               f"{_ai_usage['fails']} failure(s)")
+    if _run_state["reason"] == "budget":
+        return 3        # budget spent as designed; work remains, nothing broke
     return 2 if _run_state["stop"] else 0
 
 

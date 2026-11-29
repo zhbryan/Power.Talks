@@ -97,6 +97,68 @@ def _mkt(sub, script):
 def build_steps(args):
     steps = []
 
+    # 1. ERCOT Public API -- market data FIRST.
+    #
+    # This block used to sit at steps 44-46 of 55, behind every AI summarisation
+    # step. On 2026-11-04 the run was cut off at step 20 and the market data was
+    # simply lost for that night; the same happened on 11-05 and 10-14, and the
+    # 28-night September outage compounded it. Summaries can be regenerated from
+    # documents we already hold. A day of ERCOT postings cannot be regenerated at
+    # all once it ages out of the archive, so it goes first.
+    if args.only is None:
+        steps.append(("PUBAPI refresh EMIL product list",
+                      [os.path.join(DB, "ercot_api", "list_emil_products.py"),
+                       "--quiet"],
+                      PROJECT_ROOT))
+        # Seed/create a stats_illustrator table for every DATA product (all
+        # frequencies, RTD excluded) and upload the prior day's rows into it.
+        # --reseed-existing makes it idempotent AND incremental: missing tables
+        # are created, existing tables get yesterday's content-date (re)loaded.
+        # All three PUBAPI load steps below -- both seeds and the heal -- yield
+        # if a historical backfill (backfill_all_reports.py) holds the lock, so
+        # they don't contend for tables or the per-account rate limit. The heal
+        # only learned to yield on 2026-11-27: until then it wrote its own lock
+        # over the running backfill's and deleted it on the way out.
+        seed_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+        steps.append(("PUBAPI seed/upload DATA-product tables",
+                      [os.path.join(DB, "ercot_api", "seed_data_product_tables.py"),
+                       "--date", seed_date, "--all", "--reseed-existing"],
+                      os.path.join(DB, "ercot_api")))
+        # Delayed set: disclosures / corrections / as-needed reports whose content
+        # isn't published for `seed_date`. Refresh them from each report's most
+        # recent available posting (--latest), which the --date pass skips.
+        steps.append(("PUBAPI refresh delayed-set tables (latest)",
+                      [os.path.join(DB, "ercot_api", "seed_data_product_tables.py"),
+                       "--latest", "--delayed", "--reseed-existing"],
+                      os.path.join(DB, "ercot_api")))
+        # Self-heal. Every table is asked what its own newest content day is and
+        # filled forward from there, one posting per day, at most --max-days
+        # back. On a healthy night this is ~40 MAX() queries and zero downloads;
+        # after a missed night it loads exactly the days that were missed. It is
+        # also what recovers the late-posting reports (NP6-344/345/346 publish at
+        # 05:50, after this run finishes, so their day always lands a day later).
+        steps.append(("PUBAPI heal recent gaps",
+                      [os.path.join(DB, "ercot_api", "backfill_all_reports.py"),
+                       "--auto", "--max-days", "10", "--deadline", "05:30"],
+                      os.path.join(DB, "ercot_api")))
+        # NP3-560-CD is NOT wired in here, deliberately. It is in CURATED_SKIP so
+        # neither seed pass touches it, and it went 97 days without a row while
+        # ERCOT posted it 26 times a day -- but the generic backfill cannot load
+        # it. Its table was built by backfill_report_archive.py with hand-written
+        # column names (`delivery_date`, `hour_ending`, `system_total`), while the
+        # generic path matches CSV headers through _snake(), which yields
+        # `deliverydate`, `hourending`, `systemtotal`. Nothing would error: every
+        # unmatched column is simply inserted as NULL. It needs either a column
+        # alias map or its own loader scheduled; until then, leaving the table
+        # stale is better than filling it with nulls.
+        # Rebuild the DATA-products -> table checklist from the freshly written
+        # catalog, labelling which products already exist in stats_illustrator.
+        steps.append(("PUBAPI refresh DATA-products table checklist",
+                      [os.path.join(DB, "ercot_api", "gen_data_products_checklist.py"),
+                       "--quiet"],
+                      PROJECT_ROOT))
+
+
     if args.only in (None, "market"):
         # 1. Download
         if not args.skip_download:
@@ -240,39 +302,6 @@ def build_steps(args):
                            "--since", f"{datetime.now().year}-01-01",
                            "--budget", str(args.meeting_doc_live_budget)],
                           PROJECT_ROOT))
-
-    # 8b. ERCOT Public API: refresh the EMIL product catalog (independent of the
-    #     market/stkhdr tracks, so only on a full run). Re-auths on its own and
-    #     rewrites Documents Database/ERCOT.PUBAPI/emil_products_{<date>,latest}.
-    if args.only is None:
-        steps.append(("PUBAPI refresh EMIL product list",
-                      [os.path.join(DB, "ercot_api", "list_emil_products.py"),
-                       "--quiet"],
-                      PROJECT_ROOT))
-        # Seed/create a stats_illustrator table for every DATA product (all
-        # frequencies, RTD excluded) and upload the prior day's rows into it.
-        # --reseed-existing makes it idempotent AND incremental: missing tables
-        # are created, existing tables get yesterday's content-date (re)loaded.
-        # Both seed steps below auto-skip if a historical backfill holds the lock
-        # (backfill_all_reports.py) so they don't contend for tables / rate limit.
-        seed_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
-        steps.append(("PUBAPI seed/upload DATA-product tables",
-                      [os.path.join(DB, "ercot_api", "seed_data_product_tables.py"),
-                       "--date", seed_date, "--all", "--reseed-existing"],
-                      os.path.join(DB, "ercot_api")))
-        # Delayed set: disclosures / corrections / as-needed reports whose content
-        # isn't published for `seed_date`. Refresh them from each report's most
-        # recent available posting (--latest), which the --date pass skips.
-        steps.append(("PUBAPI refresh delayed-set tables (latest)",
-                      [os.path.join(DB, "ercot_api", "seed_data_product_tables.py"),
-                       "--latest", "--delayed", "--reseed-existing"],
-                      os.path.join(DB, "ercot_api")))
-        # Rebuild the DATA-products -> table checklist from the freshly written
-        # catalog, labelling which products already exist in stats_illustrator.
-        steps.append(("PUBAPI refresh DATA-products table checklist",
-                      [os.path.join(DB, "ercot_api", "gen_data_products_checklist.py"),
-                       "--quiet"],
-                      PROJECT_ROOT))
 
     # 8e. Reference: refresh the ERCOT glossary doc from ercot.com/glossary
     #     (full run only; independent of the market/stkhdr/API tracks). Writes
@@ -451,7 +480,14 @@ def run(logf):
             emit(f"    ! launch failed: {e}")
             code = -1
         dt = time.time() - start
-        status = "OK" if code == 0 else f"FAIL({code})"
+        if code == 0:
+            status = "OK"
+        elif code == 3:
+            status = "BUDGET"     # finished its nightly allowance; work remains
+        elif code == 5:
+            status = "DEADLINE"   # stopped at its wall-clock stop time; resumable
+        else:
+            status = f"FAIL({code})"
         emit(f"    -> {status} in {dt:.1f}s")
         results.append((label, status, dt))
 
@@ -461,13 +497,16 @@ def run(logf):
     emit("=" * 72)
     emit(f"SUMMARY  ({total/60:.1f} min total)")
     emit("=" * 72)
-    failed = 0
+    failed = capped = 0
     for label, status, dt in results:
-        if status != "OK":
+        if status in ("BUDGET", "DEADLINE"):
+            capped += 1
+        elif status != "OK":
             failed += 1
         emit(f"  {status:<10} {dt:>6.1f}s  {label}")
     emit("-" * 72)
-    emit(f"  {len(results) - failed} ok, {failed} failed")
+    tail = f", {capped} at budget/deadline" if capped else ""
+    emit(f"  {len(results) - failed - capped} ok, {failed} failed{tail}")
     emit("=" * 72)
     return 1 if failed else 0
 
