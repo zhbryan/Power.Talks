@@ -856,7 +856,7 @@ function MeetingTracksOrgChart({ onGroupClick }) {
             background:
               radial-gradient(120% 80% at 0% 0%, var(--accent-soft) 0%, transparent 55%),
               linear-gradient(180deg, var(--panel), var(--bg-2));
-            border-radius: var(--radius); padding: 22px 24px 26px; box-shadow: var(--shadow-1);
+            border-radius: var(--radius); padding: 21px 24px 25px; box-shadow: var(--shadow-1);
             display: block;
             position: relative; overflow: hidden; margin-bottom: 16px;
           }
@@ -871,7 +871,7 @@ function MeetingTracksOrgChart({ onGroupClick }) {
           .mt-tree { position: relative; font-size: 14px; }
           .mt-row-wrap { position: relative; }
           .mt-children { position: relative; padding-left: 17px; margin-left: 14px; border-left: 1px dashed var(--rule-2); }
-          .mt-node { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin: 2px 0; border-radius: 9px; color: var(--ink-2); cursor: pointer; transition: background .12s, color .12s; }
+          .mt-node { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 2px 0; border-radius: 9px; color: var(--ink-2); cursor: pointer; transition: background .12s, color .12s; }
           .mt-node:hover { background: var(--bg-2); color: var(--ink); }
           .mt-node.is-sel { background: var(--ink); color: var(--bg); }
           .mt-node.is-sel .mt-tag { background: color-mix(in oklab, var(--bg), transparent 80%); color: var(--bg); }
@@ -969,7 +969,7 @@ function MeetingTracksGroupHome({ committee, groupName, onBack, onDocClick, onMe
         .mt-year-name { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--ink); }
         .mt-year-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: auto; }
         .mt-mtg { margin: 1px 0 1px 26px; }
-        .mt-mtg-hd { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+        .mt-mtg-hd { display: flex; align-items: center; gap: 10px; padding: 6px 9px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
         .mt-mtg-hd:hover { background: var(--accent-soft); border-color: var(--rule-2); }
         .mt-mtg-chev { width: 14px; color: var(--muted); transition: transform .15s; flex: 0 0 auto; }
         .mt-mtg-date { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--accent-2); min-width: 104px; flex: 0 0 auto; }
