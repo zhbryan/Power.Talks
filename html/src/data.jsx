@@ -97,6 +97,9 @@ const NPRR_PENDING = [
   { n: 1351, title: "Revisions to Section 23 Forms for the Market Participant Service Portal (MPSP)" },
   { n: 1352, title: "QSE Receipt and Payment of Weatherization Inspection Fee Invoices" },
   { n: 1353, title: "SCED Constraint Data and Shift Factor Reports" },
+  { n: 1354, title: "General Improvements to the Firm Fuel Supply Service" },
+  { n: 1355, title: "Implementation of Electronic Real-Time Operations Communications" },
+  { n: 1356, title: "Protocol Cleanup of Section 16.11, Financial Security for Counter-Parties" },
 ];
 
 const NPRR_APPROVED = [
@@ -1594,6 +1597,7 @@ const NOGRR_PENDING = [
   { n: 289, title: "Extension for LCL Cooling Load Ride-Through Compliance" },
   { n: 290, title: "Update to Section 1.5.4, ERCOT Severe Weather Drill" },
   { n: 291, title: "Alignment of Criteria for Exemptions from LCL Ride-Through Requirements with Batch Zero" },
+  { n: 292, title: "Related to NPRR1355, Implementation of Electronic Real-Time Operations Communications" },
 ];
 
 const NOGRR_APPROVED = [
