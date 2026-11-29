@@ -30,3 +30,6 @@ Documents Database/
 
 # VS Code workspace settings
 .vscode/
+
+# chart_builder.php column-profile cache (regenerates on demand, 24h TTL)
+html/api/cache/

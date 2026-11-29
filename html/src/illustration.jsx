@@ -1353,13 +1353,45 @@ function ERCOTHome({ onSectionChange }) {
 window.ERCOTHome = ERCOTHome;
 
 // ─── Stats Illustrator ───────────────────────────────────────────────────────
-// Most-recent-day ERCOT market & grid dashboard, four full-width charts read live
-// from the WAMP PHP endpoint (html/api/stats_dashboard.php → MySQL stats_illustrator).
-// All charts are hand-drawn inline SVG (the framework loads no chart library) and
-// tolerate null gaps / empty series (real-time & zone data can be sparse).
+// Rolling 7-day ERCOT market & grid dashboard, read live from the WAMP PHP
+// endpoint (html/api/stats_dashboard.php → MySQL stats_illustrator).
+//
+// Day-ahead and real-time are drawn ON THE SAME AXES, so the basis between
+// them is visible as a gap rather than something you have to hold in your head
+// while switching views. The one exception is congestion rent, where the two
+// markets bind different constraints and a shared ranking would be meaningless
+// — those stay as two charts side by side.
+//
+// Every series sits on one x axis measured in hours since midnight of the
+// window's first day (7 days = 0..168, day d starting at d*24).
+//
+// Price and MCPC series are drawn as STEP lines, because that is what the
+// market actually is: a day-ahead clearing price holds flat for its whole hour,
+// a real-time price holds flat for its 15-minute interval. Interpolating a
+// slope between them would draw a price that never existed. Each (x, y) is the
+// LEFT edge of a block `step` hours wide; a run of blocks is one path, and a
+// missing interval breaks the path rather than being bridged.
+//
+// All charts are hand-drawn inline SVG (the framework loads no chart library),
+// sized to their measured container so every chart is the same pixel height
+// whether it spans the page or sits two-to-a-row.
 const SI_ENDPOINT = "/Power.Talks/html/api/stats_dashboard.php";
-const SI_COL = { dam: "var(--accent)", sced: "var(--warn)", forecast: "var(--ink)" };
-const SI_ZONE = ["var(--accent)", "var(--accent-2)", "var(--ok)", "var(--warn)"];
+const SI_BUILDER = "/Power.Talks/html/api/chart_builder.php";
+const SI_TOPICS  = "/Power.Talks/html/api/chart_topics.json";
+const SI_COL = { dam: "var(--si-dam)", sced: "var(--si-rtm)", forecast: "var(--ink)" };
+const SI_H = 300;            // one chart height, in px — shared by every plot
+
+// Palette for a GENERATED chart, which may hold up to eight arbitrary series.
+// Deliberately not the dashboard's green/red: that pair *means* day-ahead vs
+// real-time, and reusing it for "North zone vs South zone" would make the one
+// colour convention on the page stop meaning anything. Okabe-Ito-derived, with
+// green and red held back so they stay the dashboard's.
+const SI_SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map(i => "var(--si-s" + i + ")");
+// How many values of one class column may be charted at once. Picks are what
+// draw the series now, so this is a readability limit, not a safety one: five
+// step lines over a week can still be told apart, and the endpoint's own
+// SERIES_CAP (8, shared with the measures) remains the backstop.
+const SI_PICK_CAP = 5;
 
 function siFmt(v) {
   if (v == null || isNaN(v)) return "";
@@ -1370,76 +1402,300 @@ function siFmt(v) {
   return v.toFixed(a < 10 ? 1 : 0);
 }
 
-// Numeric-x line chart: each series = {x:[], y:[], color, dash?, dots?, width?}.
-function SIXY({ series, height, xmax }) {
-  const W = 520, H = height || 220, padL = 46, padR = 12, padT = 12, padB = 24;
-  const ys = [].concat(...series.map(s => s.y)).filter(v => v != null && !isNaN(v));
-  if (!ys.length) return <div className="si-empty">No data for this day.</div>;
-  const xs = [].concat(...series.map(s => s.x));
-  const xMax = xmax || Math.max(24, ...xs), xMin = 0;
-  let mn = Math.min(...ys), mx = Math.max(...ys);
-  if (mn === mx) { mn -= 1; mx += 1; }
-  const pd = (mx - mn) * 0.08; mn -= pd; mx += pd;
-  const x0 = padL, x1 = W - padR, y0 = padT, y1 = H - padB;
-  const sx = v => x0 + ((v - xMin) / (xMax - xMin)) * (x1 - x0);
-  const sy = v => y1 - ((v - mn) / (mx - mn)) * (y1 - y0);
-  const yt = [0, 1, 2, 3, 4].map(k => mn + (k / 4) * (mx - mn));
-  const xt = [1, 6, 12, 18, 24].filter(t => t <= xMax);
-  const pathOf = s => {
-    const pts = s.x.map((x, i) => [x, s.y[i]]).filter(p => p[1] != null && !isNaN(p[1])).sort((a, b) => a[0] - b[0]);
-    return pts.map((p, i) => (i ? " L" : "M") + sx(p[0]).toFixed(1) + " " + sy(p[1]).toFixed(1)).join("");
-  };
+// 'YYYY-MM-DD' -> 'Mon 11/15', for the per-day x-axis labels.
+function siDayLabel(iso) {
+  if (!iso) return "";
+  const p = String(iso).split("-");
+  if (p.length !== 3) return String(iso);
+  const dt = new Date(+p[0], +p[1] - 1, +p[2]);
+  const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dt.getDay()] || "";
+  return wd + " " + (+p[1]) + "/" + (+p[2]);
+}
+
+// Min/max across every finite y in a set of series — used to give a row of
+// sub-plots one shared scale so their heights mean the same thing.
+function siDomain(seriesList) {
+  let mn = Infinity, mx = -Infinity;
+  seriesList.forEach(s => (s && s.y ? s.y : []).forEach(v => {
+    if (v == null || isNaN(v)) return;
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+  }));
+  return mn === Infinity ? null : [mn, mx];
+}
+
+// Width of an element, tracked so an SVG can use a 1:1 px viewBox and hold an
+// exact pixel height at any column width.
+function siUseWidth() {
+  const ref = React.useRef(null);
+  const [w, setW] = React.useState(0);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => setW(el.clientWidth || 0);
+    read();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(read);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+  return [ref, w];
+}
+
+// Shared chrome for a time-series plot over the window: y gridlines + labels,
+// one labelled band per day, and dashed separators on the day boundaries.
+function SIFrame({ W, H, days, padL, sy, yticks, children }) {
+  const x0 = padL, x1 = W - 12, y0 = 12, y1 = H - 26;
+  const n = Math.max(1, (days || []).length);
+  const band = (x1 - x0) / n;
+  const every = band < 40 ? 2 : 1;          // label every other day when tight
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="si-svg" preserveAspectRatio="xMidYMid meet">
-      {yt.map((t, k) => <g key={k}><line x1={x0} x2={x1} y1={sy(t)} y2={sy(t)} className="si-gl" /><text x={x0 - 6} y={sy(t) + 3} className="si-tick" textAnchor="end">{siFmt(t)}</text></g>)}
-      {xt.map(t => <text key={t} x={sx(t)} y={H - 8} className="si-tick" textAnchor="middle">{t}</text>)}
-      {series.map((s, si) => <path key={si} d={pathOf(s)} fill="none" stroke={s.color} strokeWidth={s.width || 2} strokeDasharray={s.dash || ""} strokeLinejoin="round" />)}
-      {series.map((s, si) => s.dots ? s.x.map((x, i) => (s.y[i] == null || isNaN(s.y[i])) ? null : <circle key={si + "-" + i} cx={sx(x)} cy={sy(s.y[i])} r="1.9" fill={s.color} />) : null)}
-    </svg>
+    <React.Fragment>
+      {yticks.map((t, k) => (
+        <g key={"y" + k}>
+          <line x1={x0} x2={x1} y1={sy(t)} y2={sy(t)} className="si-gl" />
+          <text x={x0 - 6} y={sy(t) + 3} className="si-tick" textAnchor="end">{siFmt(t)}</text>
+        </g>
+      ))}
+      {(days || []).map((d, i) => (
+        <g key={"d" + i}>
+          {i > 0 && <line x1={x0 + band * i} x2={x0 + band * i} y1={y0} y2={y1} className="si-day" />}
+          {i % every === 0 && (
+            <text x={x0 + band * (i + 0.5)} y={H - 8} className="si-tick" textAnchor="middle">
+              {band < 54 ? siDayLabel(d).split(" ")[1] : siDayLabel(d)}
+            </text>
+          )}
+        </g>
+      ))}
+      {children}
+    </React.Fragment>
   );
 }
 
-// Stacked bars over hours (one segment per zone) + an overlaid line series.
-function SIStack({ hours, zones, stacks, line, colors, lineColor }) {
-  const W = 760, H = 280, padL = 52, padR = 14, padT = 12, padB = 26;
-  const n = hours.length;
-  const totals = hours.map((_, i) => zones.reduce((s, z) => s + (stacks[z][i] || 0), 0));
-  const lineVals = line || [];
-  const mx = Math.max(1, ...totals, ...lineVals.filter(v => v != null && !isNaN(v)));
-  const x0 = padL, x1 = W - padR, y0 = padT, y1 = H - padB;
-  const band = (x1 - x0) / n, bw = band * 0.66;
-  const sy = v => y1 - (v / mx) * (y1 - y0), cx = i => x0 + band * (i + 0.5);
-  const yt = [0, 1, 2, 3, 4].map(k => (k / 4) * mx);
-  let lp = "", pen = false;
-  lineVals.forEach((v, i) => { if (v == null || isNaN(v)) { pen = false; return; } lp += (pen ? " L" : " M") + cx(i).toFixed(1) + " " + sy(v).toFixed(1); pen = true; });
+// The span a chart ACTUALLY covers, read from the points it drew rather than
+// from the window that was asked for. The two differ often enough to matter:
+// GEN-55 publishes a day's actuals the next morning, and a partial RTM feed
+// stops short of the window's end. A badge over the section header could only
+// ever state the request.
+function siCovered(series, days) {
+  let lo = null, hi = null;
+  (series || []).forEach(s => (s.x || []).forEach((x, i) => {
+    const y = (s.y || [])[i];
+    if (y == null || isNaN(y)) return;
+    if (lo === null || x < lo) lo = x;
+    if (hi === null || x > hi) hi = x;
+  }));
+  if (lo === null || !(days || []).length) return null;
+  const last = days.length - 1;
+  const a = Math.max(0, Math.min(last, Math.floor(lo / 24)));
+  const b = Math.max(0, Math.min(last, Math.floor(hi / 24)));
+  return { from: days[a], to: days[b], days: b - a + 1 };
+}
+
+// One chart's own time range, as the opening of its subtitle. Every card says
+// it the same way -- dashboard and generated alike -- so a reader compares the
+// same words in the same place rather than a badge here and a sentence there.
+function siRangeText(range) {
+  if (!range || !range.from) return "";
+  return (range.from === range.to ? range.from : range.from + " → " + range.to)
+       + " · " + (range.days === 1 ? "1 day" : range.days + " days");
+}
+
+// Step-line chart over the window.
+//   series = [{ x:[], y:[], step, color, width?, dash? }]
+// `step` is the block width in hours (1 = hourly, 0.25 = 15-minute). With
+// step omitted the series is drawn as a plain polyline.
+// `domain` forces an explicit [min, max] y range (before padding) so a row of
+// sub-plots can share one scale.
+function SIXY({ series, days, hours, height, yLabel, domain }) {
+  const [ref, cw] = siUseWidth();
+  const H = height || SI_H;
+  const W = cw > 0 ? cw : 920;              // 1:1 with the box, so H is exact
+  // The y label is rotated into the vertical, so it gets its own narrow column
+  // to the LEFT of the tick numbers. Without widening the pad it would sit on
+  // top of them: the ticks are drawn right-aligned at x0 - 6 and a four-digit
+  // price already reaches back to about x0 - 32.
+  const labW = yLabel ? 14 : 0;
+  const padL = labW + Math.max(34, Math.min(52, W * 0.16));
+  const x0 = padL, x1 = W - 12, y0 = 12, y1 = H - 26;
+
+  const ys = [].concat(...series.map(s => s.y)).filter(v => v != null && !isNaN(v));
+  const xMax = hours || 24;
+  const sx = v => x0 + (v / xMax) * (x1 - x0);
+
+  let body = null, yticks = [], sy = () => y1;
+  const haveScale = domain || ys.length;
+  if (haveScale) {
+    let mn, mx;
+    if (domain) { mn = domain[0]; mx = domain[1]; }
+    else { mn = Math.min(...ys); mx = Math.max(...ys); }
+    if (mn === mx) { mn -= 1; mx += 1; }
+    const pd = (mx - mn) * 0.08; mn -= pd; mx += pd;
+    sy = v => y1 - ((v - mn) / (mx - mn)) * (y1 - y0);
+    yticks = [0, 1, 2, 3, 4].map(k => mn + (k / 4) * (mx - mn));
+
+    // One subpath per unbroken run of intervals: rise to the level, run flat
+    // across the interval, and start over wherever an interval is missing.
+    const stepPath = (s) => {
+      const w = s.step;
+      const pts = s.x.map((x, i) => [x, s.y[i]])
+        .filter(p => p[1] != null && !isNaN(p[1]))
+        .sort((a, b) => a[0] - b[0]);
+      let d = "", right = null;
+      pts.forEach(([x, y]) => {
+        const xl = sx(x), xr = sx(x + w), yy = sy(y);
+        const joins = right !== null && Math.abs(x - right) <= w * 1e-3;
+        d += (joins ? "L" : "M") + xl.toFixed(1) + " " + yy.toFixed(1);
+        d += "L" + xr.toFixed(1) + " " + yy.toFixed(1);
+        right = x + w;
+      });
+      return d;
+    };
+    const linePath = (s) => {
+      let d = "", pen = false;
+      s.x.forEach((x, i) => {
+        const y = s.y[i];
+        if (y == null || isNaN(y)) { pen = false; return; }
+        d += (pen ? "L" : "M") + sx(x).toFixed(1) + " " + sy(y).toFixed(1);
+        pen = true;
+      });
+      return d;
+    };
+
+    body = series.map((s, si) => (
+      <path key={si} d={s.step ? stepPath(s) : linePath(s)} fill="none"
+            stroke={s.color} strokeWidth={s.width || 1.6}
+            strokeDasharray={s.dash || ""} strokeLinejoin="miter" strokeLinecap="butt" />
+    ));
+  }
+
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="si-svg" preserveAspectRatio="xMidYMid meet">
-      {yt.map((t, k) => <g key={k}><line x1={x0} x2={x1} y1={sy(t)} y2={sy(t)} className="si-gl" /><text x={x0 - 6} y={sy(t) + 3} className="si-tick" textAnchor="end">{siFmt(t)}</text></g>)}
-      {hours.map((h, i) => {
-        let cum = 0;
-        return <g key={i}>
-          {zones.map((z, zi) => {
-            const v = stacks[z][i]; if (v == null || isNaN(v) || v <= 0) return null;
-            const yTop = sy(cum + v), yBot = sy(cum); cum += v;
-            return <rect key={zi} x={cx(i) - bw / 2} y={yTop} width={bw} height={Math.max(0, yBot - yTop)} fill={colors[zi]} />;
-          })}
-        </g>;
-      })}
-      {[0, 5, 11, 17, 23].map(i => i < n ? <text key={i} x={cx(i)} y={H - 8} className="si-tick" textAnchor="middle">{hours[i]}</text> : null)}
-      {lp ? <path d={lp} fill="none" stroke={lineColor} strokeWidth="2.2" strokeDasharray="5 3" /> : null}
-    </svg>
+    <div ref={ref} className="si-plot">
+      {!haveScale
+        ? <div className="si-empty" style={{ height: H - 40 }}>No data in this window.</div>
+        : <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="si-svg">
+            {/* Rotated anticlockwise and centred on the plot's vertical midpoint,
+                so the label reads bottom-to-top against the axis it describes
+                instead of floating above the first tick. */}
+            {yLabel && (
+              <text className="si-ylab"
+                    x={labW / 2} y={(y0 + y1) / 2}
+                    textAnchor="middle" dominantBaseline="middle"
+                    transform={`rotate(-90 ${labW / 2} ${(y0 + y1) / 2})`}>{yLabel}</text>
+            )}
+            <SIFrame W={W} H={H} days={days} padL={padL} sy={sy} yticks={yticks}>{body}</SIFrame>
+          </svg>}
+    </div>
+  );
+}
+
+// Stacked bars over the same x axis as SIXY: one bar per interval, divided
+// between the series. Reads the composition of a total, which overlaid lines
+// cannot show -- and unlike the lines it is only honest when the parts belong to
+// one whole, so the card says what is stacked.
+//
+// Negative values stack DOWNWARD from zero rather than cancelling positives in
+// the same column: ERCOT prices go negative, and a bar that silently nets +40
+// against -40 into nothing would be a lie about a busy interval.
+function SIStack({ series, days, hours, height, yLabel }) {
+  const [ref, cw] = siUseWidth();
+  const H = height || SI_H;
+  const W = cw > 0 ? cw : 920;
+  const labW = yLabel ? 14 : 0;
+  const padL = labW + Math.max(34, Math.min(52, W * 0.16));
+  const x0 = padL, x1 = W - 12, y0 = 12, y1 = H - 26;
+  const xMax = hours || 24;
+  const sx = v => x0 + (v / xMax) * (x1 - x0);
+  const key = v => Math.round(v * 1000);
+
+  // The series need not share an x grid -- a gap in one is simply absent -- so
+  // index each by position and walk the union.
+  const step = series.length ? (series[0].step || 1) : 1;
+  const at = series.map(s => {
+    const m = new Map();
+    (s.x || []).forEach((x, i) => m.set(key(x), s.y[i]));
+    return m;
+  });
+  const xs = [];
+  const seen = new Set();
+  series.forEach(s => (s.x || []).forEach(x => {
+    if (!seen.has(key(x))) { seen.add(key(x)); xs.push(x); }
+  }));
+  xs.sort((a, b) => a - b);
+
+  let top = 0, bot = 0;
+  const cols = xs.map(x => {
+    const k = key(x);
+    let up = 0, dn = 0;
+    const segs = [];
+    series.forEach((s, si) => {
+      const v = at[si].get(k);
+      if (v == null || isNaN(v) || v === 0) return;
+      if (v >= 0) { segs.push({ lo: up, hi: up + v, color: s.color }); up += v; }
+      else        { segs.push({ lo: dn + v, hi: dn, color: s.color }); dn += v; }
+    });
+    if (up > top) top = up;
+    if (dn < bot) bot = dn;
+    return { x, segs };
+  });
+
+  const any = cols.some(c => c.segs.length);
+  if (!any) {
+    return <div ref={ref} className="si-plot">
+      <div className="si-empty" style={{ height: H - 40 }}>No data in this window.</div>
+    </div>;
+  }
+  if (top === bot) top = bot + 1;
+  const pad = (top - bot) * 0.08;
+  const mn = bot - (bot < 0 ? pad : 0), mx = top + pad;
+  const sy = v => y1 - ((v - mn) / (mx - mn)) * (y1 - y0);
+  const yticks = [0, 1, 2, 3, 4].map(k => mn + (k / 4) * (mx - mn));
+  // Hairline gap between columns, but never so wide that a dense window
+  // dissolves into whitespace.
+  const bw = Math.max(0.6, sx(step) - sx(0));
+  const gap = bw > 3 ? 0.75 : 0;
+
+  return (
+    <div ref={ref} className="si-plot">
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="si-svg">
+        {yLabel && (
+          <text className="si-ylab" x={labW / 2} y={(y0 + y1) / 2}
+                textAnchor="middle" dominantBaseline="middle"
+                transform={`rotate(-90 ${labW / 2} ${(y0 + y1) / 2})`}>{yLabel}</text>
+        )}
+        <SIFrame W={W} H={H} days={days} padL={padL} sy={sy} yticks={yticks}>
+          {cols.map((c, ci) => (
+            <g key={ci}>
+              {c.segs.map((g, gi) => (
+                <rect key={gi} x={sx(c.x) + gap / 2} width={Math.max(0.6, bw - gap)}
+                      y={sy(g.hi)} height={Math.max(0.4, sy(g.lo) - sy(g.hi))}
+                      fill={g.color} />
+              ))}
+            </g>
+          ))}
+          {bot < 0 && <line x1={x0} x2={x1} y1={sy(0)} y2={sy(0)} className="si-zero" />}
+        </SIFrame>
+      </svg>
+    </div>
   );
 }
 
 // Single-series horizontal bars (a congestion top-N list).
 function SIHBar({ rows, color, empty }) {
-  const rowH = 22, W = 520, padL = 138, padR = 54, padT = 4;
-  if (!rows.length) return <div className="si-empty">{empty || "No data."}</div>;
+  const [ref, cw] = siUseWidth();          // before any early return — hook order
+  const rowH = 22, padT = 4, padR = 64;
+  const W = cw > 0 ? cw : 760;
+  const padL = Math.max(120, Math.min(240, W * 0.22));
+  if (!rows.length) return <div ref={ref} className="si-empty">{empty || "No data."}</div>;
   const H = padT + rows.length * rowH + 4;
   const mx = Math.max(1, ...rows.map(r => r.value).filter(v => v != null && !isNaN(v)));
   const x0 = padL, x1 = W - padR, sx = v => x0 + (v / mx) * (x1 - x0), bh = rowH * 0.6;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="si-hsvg">
+    <div ref={ref} className="si-plot">
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="si-hsvg">
       {rows.map((r, ri) => {
         const cy = padT + ri * rowH + rowH / 2, v = r.value || 0, w = Math.max(0, sx(v) - x0);
         return <g key={ri}>
@@ -1449,6 +1705,7 @@ function SIHBar({ rows, color, empty }) {
         </g>;
       })}
     </svg>
+    </div>
   );
 }
 
@@ -1464,10 +1721,515 @@ function SILegend({ items }) {
   );
 }
 
-function StatsIllustratorHome() {
+// Query string for a generated chart. `pick` is one entry per class column
+// the user restricted, sent as pick[col][]= so PHP reads it as an array.
+function siQuery(spec) {
+  const q = ["op=data", "topic=" + encodeURIComponent(spec.topic)];
+  ["table", "split", "agg", "form", "bucket", "from", "to"].forEach(k => {
+    if (spec[k]) q.push(k + "=" + encodeURIComponent(spec[k]));
+  });
+  // One chart may overlay several measures, so they go as repeated measure[]
+  // params. A spec written before that (or by hand) carries a scalar `measure`;
+  // the endpoint still takes either, but normalise here so one shape reaches it.
+  const ms = (spec.measures && spec.measures.length)
+    ? spec.measures : (spec.measure ? [spec.measure] : []);
+  ms.forEach(m => q.push("measure[]=" + encodeURIComponent(m)));
+  Object.keys(spec.pick || {}).forEach(col => {
+    (spec.pick[col] || []).forEach(v => {
+      q.push("pick[" + encodeURIComponent(col) + "][]=" + encodeURIComponent(v));
+    });
+  });
+  return SI_BUILDER + "?" + q.join("&");
+}
+
+// Human sub-line for a generated card: the options ACTUALLY used, which is not
+// always what was asked — the endpoint clamps a window it cannot draw.
+const SI_AGG_WORD = { avg: "mean", sum: "total", max: "maximum", min: "minimum" };
+
+// Which class column the endpoint will break series on: the one with the most
+// values picked. Mirrored here only so the popup can describe itself; the
+// endpoint decides for real (see "infer split from picked values").
+function siSplitCol(f, tbl) {
+  let best = null, n = 1;
+  Object.keys(f.pick || {}).forEach(c => {
+    const len = (f.pick[c] || []).length;
+    if (len > n) { best = c; n = len; }
+  });
+  return best || ((tbl.classes || [])[0] || {}).col || null;
+}
+
+// What the Aggregate selector actually does, in the words of the current form:
+// at a coarser granularity it is the statistic per bucket; at the published
+// cadence it only matters where several rows share one interval.
+function siAggLine(f, tbl) {
+  const word = SI_AGG_WORD[f.agg] || f.agg;
+  const b = (tbl.buckets || []).find(x => x.id === f.bucket);
+  if (f.form === "bars") return "Each bar is the " + word + " over the window.";
+  if (f.bucket && f.bucket !== "raw") {
+    return "Each point is the " + word + " of that " +
+           ((b && b.label) || f.bucket).toLowerCase() + " bucket.";
+  }
+  return "At the published cadence this only applies where several rows fall in "
+       + "one interval — the " + word + " across whatever is not charted separately.";
+}
+
+function siSpecLine(d) {
+  // The time range leads, and it is the span the chart ACTUALLY covers, not the
+  // one requested — a request can overrun either end of a table's history. A
+  // range is stated once, at the head of this line, exactly as the dashboard
+  // cards state theirs. The source table is not named here; it is one click
+  // away under Options, and a topic's own title already says what is charted.
+  const win = { from: d.window.from, to: d.window.to, days: d.window.days };
+  const r = d.form === "bars" ? win : (siCovered(d.series, d.days) || win);
+  const bits = [r.from === r.to ? r.from : r.from + " → " + r.to,
+                r.days === 1 ? "1 day" : r.days + " days"];
+  const word = SI_AGG_WORD[d.agg] || d.agg;
+  if (d.bucket && d.bucket !== "raw") {
+    bits.push((d.bucket === "hour" ? "hourly " : "daily ") + word);
+  } else if (d.agg && d.agg !== "avg") bits.push(word);
+  if ((d.measures || []).length > 1) bits.push(d.measures.join(" + "));
+  if (d.split) bits.push("by " + d.split);
+  return bits.join(" · ");
+}
+
+// One generated chart. Fetches its own data so a card can be reloaded or
+// removed without touching the dashboard beneath it.
+function SIGenCard({ spec, onReopen, onRemove }) {
+  const [d, setD] = React.useState(null);
+  const [state, setState] = React.useState("loading");
+  const [err, setErr] = React.useState("");
+
+  React.useEffect(() => {
+    let live = true;
+    setState("loading");
+    fetch(siQuery(spec), { cache: "no-store" })
+      .then(r => r.json().then(j => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => {
+        if (!live) return;
+        if (!ok || j.error) { setErr(j.error || "request failed"); setState("error"); }
+        else { setD(j); setState("ready"); }
+      })
+      .catch(e => { if (live) { setErr(String(e)); setState("error"); } });
+    return () => { live = false; };
+  }, [siQuery(spec)]);
+
+  return (
+    <div className="si-gcard">
+      <div className="si-ghd">
+        <span className="si-gtag">Generated</span>
+        <div style={{ minWidth: 0 }}>
+          <div className="si-ct">{spec.title}</div>
+          <div className="si-cs">{state === "ready" ? siSpecLine(d) : "…"}</div>
+        </div>
+        <div className="si-gacts">
+          <button className="si-gbtn" onClick={onReopen}>Options</button>
+          <button className="si-gbtn" onClick={onRemove} aria-label="Remove chart">✕</button>
+        </div>
+      </div>
+
+      {state === "loading" && <div className="si-empty" style={{ height: 120 }}>Querying…</div>}
+      {state === "error" && <div className="si-note">Couldn't build this chart: {err}</div>}
+
+      {state === "ready" && d.form === "bars" && (
+        <div className="si-scroll">
+          <SIHBar color={SI_SERIES[0]} empty="No rows in this window."
+                  rows={(d.bars || []).map(b => ({ label: b.label, value: b.value }))} />
+        </div>
+      )}
+
+      {state === "ready" && d.form === "stack" && (() => {
+        const series = (d.series || []).map((s, i) => ({
+          ...s, color: SI_SERIES[i % SI_SERIES.length],
+        }));
+        return (
+          <React.Fragment>
+            {series.length > 1 && <SILegend items={series.map(s => ({ name: s.name, color: s.color }))} />}
+            <SIStack days={d.days} hours={d.hours} yLabel={d.y_label} series={series} />
+          </React.Fragment>
+        );
+      })()}
+
+      {state === "ready" && d.form === "lines" && (() => {
+        const series = (d.series || []).map((s, i) => ({
+          ...s, color: SI_SERIES[i % SI_SERIES.length], width: 1.5,
+        }));
+        return (
+          <React.Fragment>
+            {series.length > 1 && <SILegend items={series.map(s => ({ name: s.name, color: s.color }))} />}
+            <SIXY days={d.days} hours={d.hours} yLabel={d.y_label} series={series} />
+          </React.Fragment>
+        );
+      })()}
+
+      {state === "ready" && (d.notes || []).length > 0 && (
+        <div className="si-note">{d.notes.join(" ")}</div>
+      )}
+    </div>
+  );
+}
+
+// A class column with more values than anyone can scroll (nodal buses,
+// resource nodes, station pairs). The field is free text so any exact value
+// works, backed by a browsable sample and a debounced server-side search —
+// a blank box would make an undiscoverable column effectively unusable.
+function SIValueField({ topic, table, col, sample, values, onChange }) {
+  const [opts, setOpts] = React.useState(sample || []);
+  const [busy, setBusy] = React.useState(false);
+  const [q, setQ] = React.useState("");
+  const listId = "sivals-" + col.replace(/[^a-z0-9]/gi, "");
+  const chosen = values || [];
+  const full = chosen.length >= SI_PICK_CAP;
+
+  React.useEffect(() => {
+    // No search once the cap is reached: the box is disabled, so a result could
+    // not be used, and leaving a request in flight strands "searching…" in the
+    // hint with nothing ever arriving to clear it.
+    if (full || q.trim().length < 2) { setOpts(sample || []); setBusy(false); return; }
+    let live = true;
+    setBusy(true);
+    const t = setTimeout(() => {
+      const u = SI_BUILDER + "?op=values&topic=" + encodeURIComponent(topic)
+              + "&table=" + encodeURIComponent(table || "")
+              + "&col=" + encodeURIComponent(col) + "&q=" + encodeURIComponent(q.trim());
+      fetch(u, { cache: "no-store" })
+        .then(r => r.json())
+        .then(j => { if (live) { setOpts(j.values || []); setBusy(false); } })
+        .catch(() => { if (live) setBusy(false); });
+    }, 280);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, full, topic, table, col]);
+
+  const add = v => {
+    const t = String(v || "").trim();
+    if (!t || full) return;
+    if (chosen.indexOf(t) < 0) onChange(chosen.concat([t]));
+    setQ("");
+  };
+
+  return (
+    <React.Fragment>
+      {chosen.length > 0 && (
+        <div className="si-vchips">
+          {chosen.map(v => (
+            <span className="si-vchip" key={v}>
+              {v}
+              <button className="si-vx" aria-label={"Remove " + v}
+                      onClick={() => onChange(chosen.filter(x => x !== v))}>×</button>
+            </span>
+          ))}
+          {chosen.length > 1 && (
+            <button className="si-vclear" onClick={() => onChange([])}>clear</button>
+          )}
+        </div>
+      )}
+      <input className="si-in" type="text" value={full ? "" : q} list={listId}
+             disabled={full}
+             placeholder={full ? `${SI_PICK_CAP} is the maximum — remove one to add another`
+                               : (chosen.length ? "add another…" : "type to search, Enter to add")}
+             onChange={e => {
+               // Choosing from the datalist arrives as a complete value, so it
+               // becomes a chip straight away; anything else is still being typed.
+               const v = e.target.value;
+               if (opts.indexOf(v) >= 0) add(v); else setQ(v);
+             }}
+             onKeyDown={e => {
+               if (e.key === "Enter") { e.preventDefault(); add(q); }
+               else if (e.key === "Backspace" && !q && chosen.length) {
+                 onChange(chosen.slice(0, -1));
+               }
+             }} />
+      <datalist id={listId}>
+        {opts.filter(v => chosen.indexOf(v) < 0).map(v => <option key={v} value={v} />)}
+      </datalist>
+      <div className="si-hint">
+        {chosen.length}/{SI_PICK_CAP} chosen{busy ? " · searching…" : ""} — more than
+        200 distinct values, so type two characters to search, Enter to add. {chosen.length > 1
+          ? "Each is drawn as its own line."
+          : "Add two or more and each becomes its own line; leave empty to chart them all together."}
+      </div>
+    </React.Fragment>
+  );
+}
+
+// The options popup. Every control here is DERIVED from the table's columns
+// (chart_builder.php?op=options) — nothing about a topic is hard-coded, which
+// is the only way ~70 topics over ~90 differently-normalized ERCOT reports can
+// share one dialog.
+function SIChartModal({ topic, initial, onClose, onSubmit }) {
+  const [opt, setOpt] = React.useState(null);
+  const [state, setState] = React.useState("loading");
+  const [err, setErr] = React.useState("");
+  // `measures` is a list. A card generated before overlay support stored a
+  // scalar `measure`, and its Options button must still reopen pre-filled.
+  const [f, setF] = React.useState(() => {
+    if (!initial) return null;
+    // Fold a pre-chips `free` map (comma-separated text) into `pick`, and a
+    // pre-overlay scalar `measure` into `measures`, so an older card's Options
+    // button still reopens filled in.
+    const pick = { ...(initial.pick || {}) };
+    Object.keys(initial.free || {}).forEach(col => {
+      if (pick[col] && pick[col].length) return;
+      const v = String(initial.free[col] || "").split(",").map(x => x.trim()).filter(Boolean);
+      if (v.length) pick[col] = v;
+    });
+    return { ...initial, pick, free: {},
+             measures: initial.measures
+               || (initial.measure ? [initial.measure] : []) };
+  });
+
+  React.useEffect(() => {
+    const onKey = e => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  React.useEffect(() => {
+    let live = true;
+    fetch(SI_BUILDER + "?op=options&topic=" + encodeURIComponent(topic.id), { cache: "no-store" })
+      .then(r => r.json().then(j => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => {
+        if (!live) return;
+        if (!ok || j.error) { setErr(j.error || "request failed"); setState("error"); return; }
+        setOpt(j);
+        if (!initial) {
+          const t = (j.tables || [])[0] || {};
+          const dm = (j.defaults || {}).measure;
+          setF({
+            table: t.table,
+            measures: [dm || ((t.measures || []).length ? t.measures[0].col : "")].filter(Boolean),
+            agg: "avg", bucket: "raw",
+            form: t.date_col ? "lines" : "bars",
+            preset: 7, from: "", to: (t.range || {}).max || "", pick: {}, free: {},
+          });
+        }
+        setState("ready");
+      })
+      .catch(e => { if (live) { setErr(String(e)); setState("error"); } });
+    return () => { live = false; };
+  }, [topic.id]);
+
+  const tbl = opt && f ? (opt.tables || []).find(t => t.table === f.table) || (opt.tables || [])[0] : null;
+  const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+
+  const submit = () => {
+    const pick = { ...(f.pick || {}) };
+    // Older form_state kept >200-value columns in a comma-separated `free` map.
+    // Fold any of that into `pick` so a card made before this still reopens.
+    Object.keys(f.free || {}).forEach(col => {
+      if (pick[col] && pick[col].length) return;
+      const v = String(f.free[col] || "").split(",").map(x => x.trim()).filter(Boolean);
+      if (v.length) pick[col] = v;
+    });
+    Object.keys(pick).forEach(c => { if (!pick[c] || !pick[c].length) delete pick[c]; });
+    // An empty selection would let the endpoint fall back to its own default
+    // measure, which is a chart of something the user did not ask for.
+    const measures = (f.measures || []).filter(Boolean);
+    const spec = {
+      topic: topic.id, title: topic.title, table: f.table,
+      measures: measures.length ? measures
+                : [((tbl.measures || [])[0] || {}).col].filter(Boolean),
+      agg: f.agg, bucket: f.bucket, form: f.form, pick,
+      form_state: f,
+    };
+    if (f.preset === "custom") { spec.from = f.from; spec.to = f.to; }
+    else { spec.to = f.to; spec.from = ""; spec.days = f.preset; }
+    // days rides along as from/to so the card's URL is self-describing
+    if (spec.days && !spec.from && spec.to) {
+      const d = new Date(spec.to + "T00:00:00");
+      d.setDate(d.getDate() - (spec.days - 1));
+      spec.from = d.toISOString().slice(0, 10);
+    }
+    onSubmit(spec);
+  };
+
+  return (
+    <div className="si-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="si-modal" role="dialog" aria-label="Chart options">
+        <div className="si-mhd">
+          <div className="si-mt1">{topic.title}</div>
+          <div className="si-mt2">
+            {topic.category}{topic.note ? " · " + topic.note : ""}
+            {tbl ? " · " + tbl.table : ""}
+          </div>
+        </div>
+
+        <div className="si-mbody">
+          {state === "loading" && <div className="si-empty" style={{ height: 90 }}>Reading the table…</div>}
+          {state === "error" && <div className="si-note">Couldn't read this topic's options: {err}</div>}
+
+          {state === "ready" && tbl && f && (
+            <React.Fragment>
+              {(opt.tables || []).length > 1 && (
+                <div className="si-fld">
+                  <label className="si-lbl">Source table</label>
+                  <select className="si-sel" value={f.table}
+                          onChange={e => setF(p => ({ ...p, table: e.target.value, measures: [], pick: {}, free: {} }))}>
+                    {opt.tables.map(t => <option key={t.table} value={t.table}>{t.table}</option>)}
+                  </select>
+                </div>
+              )}
+
+              <div className="si-fld">
+                <label className="si-lbl">Time period</label>
+                <div className="si-chips">
+                  {[["Last 24 h", 1], ["7 days", 7], ["30 days", 30], ["Custom", "custom"]].map(([lb, v]) => (
+                    <button key={lb} className={"si-chip " + (f.preset === v ? "is-on" : "")}
+                            onClick={() => set("preset", v)}>{lb}</button>
+                  ))}
+                </div>
+                {f.preset === "custom" ? (
+                  <div className="si-row" style={{ marginTop: 6 }}>
+                    <input className="si-in" type="date" value={f.from}
+                           min={(tbl.range || {}).min || ""} max={(tbl.range || {}).max || ""}
+                           onChange={e => set("from", e.target.value)} />
+                    <input className="si-in" type="date" value={f.to}
+                           min={(tbl.range || {}).min || ""} max={(tbl.range || {}).max || ""}
+                           onChange={e => set("to", e.target.value)} />
+                  </div>
+                ) : (
+                  <div className="si-row" style={{ marginTop: 6 }}>
+                    <input className="si-in" type="date" value={f.to}
+                           min={(tbl.range || {}).min || ""} max={(tbl.range || {}).max || ""}
+                           onChange={e => set("to", e.target.value)} />
+                  </div>
+                )}
+                <div className="si-hint">
+                  Ending on this day. This table holds {(tbl.range || {}).min || "—"} to {(tbl.range || {}).max || "—"}
+                  {tbl.freq ? " · published " + tbl.freq.toLowerCase() : ""}.
+                  {tbl.rows > 3000000 && (
+                    <React.Fragment>
+                      {" "}It holds roughly {Math.round(tbl.rows / 1e6)}M rows, so expect
+                      10–20 seconds for a week of it; a shorter window or a daily average is faster.
+                    </React.Fragment>
+                  )}
+                </div>
+              </div>
+
+              {(tbl.buckets || []).length > 1 && f.form !== "bars" && (
+                <div className="si-fld">
+                  <label className="si-lbl">Granularity</label>
+                  <select className="si-sel" value={f.bucket} onChange={e => set("bucket", e.target.value)}>
+                    {tbl.buckets.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
+                  </select>
+                  <div className="si-hint">
+                    The time bucket only — <em>Aggregate</em> below decides which
+                    statistic each bucket reports.
+                  </div>
+                </div>
+              )}
+
+              {/* No "break series by" selector: choosing several values of a
+                  class column is already the request for several lines, and the
+                  endpoint infers the split from the picks. */}
+              {(tbl.classes || []).map(c => (
+                <div className="si-fld" key={c.col}>
+                  <label className="si-lbl">
+                    {c.col}{c.truncated ? "" : " (" + c.distinct + ")"}
+                    {((f.pick || {})[c.col] || []).length >= SI_PICK_CAP ? " · max " + SI_PICK_CAP : ""}
+                  </label>
+                  {c.truncated ? (
+                    <SIValueField topic={topic.id} table={f.table} col={c.col}
+                      sample={c.sample || []}
+                      values={(f.pick || {})[c.col] || []}
+                      onChange={v => setF(p => ({ ...p, pick: { ...(p.pick || {}), [c.col]: v } }))} />
+                  ) : (
+                    <select className="si-sel" multiple size={Math.min(8, Math.max(3, c.values.length))}
+                            value={(f.pick || {})[c.col] || []}
+                            onChange={e => {
+                              // Keep the EARLIEST choices, not the last five the
+                              // browser happens to report, so a stray ctrl-click
+                              // cannot silently swap out what is already charted.
+                              const sel = Array.prototype.slice.call(e.target.selectedOptions).map(o => o.value);
+                              const was = (f.pick || {})[c.col] || [];
+                              const kept = was.filter(v => sel.indexOf(v) >= 0);
+                              const v = kept.concat(sel.filter(x => was.indexOf(x) < 0)).slice(0, SI_PICK_CAP);
+                              setF(p => ({ ...p, pick: { ...(p.pick || {}), [c.col]: v } }));
+                            }}>
+                      {c.values.map(v => <option key={v} value={v}>{v}</option>)}
+                    </select>
+                  )}
+                </div>
+              ))}
+
+              <div className="si-row">
+                <div className="si-fld">
+                  <label className="si-lbl">Measure</label>
+                  {/* One measure per chart. The series come from the values
+                      picked above, so a chart answers one question about one
+                      quantity; `measures` stays a list because that is what the
+                      endpoint takes (and still accepts several, by URL). */}
+                  <select className="si-sel"
+                          value={(f.measures || [])[0] || ""}
+                          onChange={e => set("measures", e.target.value ? [e.target.value] : [])}>
+                    {(tbl.measures || []).map(m => <option key={m.col} value={m.col}>{m.col}</option>)}
+                  </select>
+                  <div className="si-hint">
+                    {f.form === "bars"
+                      ? "Each bar ranks this column."
+                      : "The quantity on the y axis. One per chart — several values of a class column above are what give you several lines."}
+                  </div>
+                </div>
+                <div className="si-fld">
+                  <label className="si-lbl">Aggregate</label>
+                  <select className="si-sel" value={f.agg} onChange={e => set("agg", e.target.value)}>
+                    <option value="avg">Average</option>
+                    <option value="sum">Sum</option>
+                    <option value="max">Maximum</option>
+                    <option value="min">Minimum</option>
+                  </select>
+                  <div className="si-hint">{siAggLine(f, tbl)}</div>
+                </div>
+              </div>
+
+              <div className="si-fld">
+                <label className="si-lbl">Chart</label>
+                <select className="si-sel" value={f.form} onChange={e => set("form", e.target.value)}>
+                  {(tbl.forms || []).indexOf("lines") >= 0 && <option value="lines">Step lines over time</option>}
+                  {(tbl.forms || []).indexOf("stack") >= 0 && <option value="stack">Stacked bars over time</option>}
+                  {/* Ranked bars survive only where there is no date column to
+                      plot a time axis against — about five of the ~110 sources. */}
+                  {(tbl.forms || []).indexOf("lines") < 0 && <option value="bars">Ranked bars (top 20)</option>}
+                </select>
+                <div className="si-hint">
+                  {f.form === "lines"
+                    ? "Each value holds flat across its interval, as the market does; gaps break the line."
+                    : f.form === "stack"
+                      ? "One bar per interval, divided between the values picked above — read it as a composition, so only stack parts of one whole. Negatives stack below the zero line. Coarser granularity gives wider, more readable bars."
+                      : "One bar per " + (siSplitCol(f, tbl) || "class") + ", ranked by the aggregate."}
+                </div>
+              </div>
+            </React.Fragment>
+          )}
+        </div>
+
+        <div className="si-ft">
+          <button className="si-cancel" onClick={onClose}>Cancel</button>
+          <button className="si-go"
+                  disabled={state !== "ready" || !f || !(f.measures || []).length}
+                  onClick={submit}>
+            Generate chart
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatsIllustratorHome({ chartRequest, onChartRequestDone }) {
   const [data, setData] = React.useState(null);
   const [state, setState] = React.useState("loading");
   const [err, setErr] = React.useState("");
+
+  // Chart builder: a topic clicked in the right panel opens the options
+  // popup; each generated chart becomes a card above the standing dashboard.
+  const [modal, setModal] = React.useState(null);     // { topic, initial }
+  const [gen, setGen] = React.useState([]);           // newest first
+
+  React.useEffect(() => {
+    if (!chartRequest || !chartRequest.topic) return;
+    setModal({ topic: chartRequest.topic, initial: null });
+    if (onChartRequestDone) onChartRequestDone();
+  }, [chartRequest]);
 
   React.useEffect(() => {
     setState("loading");
@@ -1478,37 +2240,125 @@ function StatsIllustratorHome() {
   }, []);
 
   const CSS = `
-    .si-wrap { padding: 4px 2px 24px; }
-    .si-hdr { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; }
+    .si-wrap {
+      padding: 4px 2px 24px;
+      --si-dam: #3F7A3A;   /* day-ahead — green */
+      --si-rtm: #C2362B;   /* real-time — red   */
+      --si-s1: #0072B2; --si-s2: #E69F00; --si-s3: #CC79A7; --si-s4: #56B4E9;
+      --si-s5: #D55E00; --si-s6: #6D4C9F; --si-s7: #8C6D31; --si-s8: #525252;
+    }
+    /* The palette's dark mode only restates the accents, so carry these over
+       ourselves; both are lifted for contrast against the dark panel. */
+    [data-theme="dark"] .si-wrap {
+      --si-dam: #6FB167; --si-rtm: #E4685C;
+      --si-s1: #4FA8DC; --si-s2: #F0B434; --si-s3: #DE9CC2; --si-s4: #7FC9F0;
+      --si-s5: #F07A33; --si-s6: #A98BD6; --si-s7: #C9A24A; --si-s8: #A3A3A3;
+    }
+    .si-hdr { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; }
     .si-logo { width: 38px; height: 38px; border-radius: 10px; background: var(--accent-soft);
       color: var(--accent-2); display: grid; place-items: center; flex: 0 0 auto; }
     .si-h1 { font-family: var(--serif); font-size: 26px; color: var(--ink); margin: 0; line-height: 1.1; }
     .si-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-    .si-date { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--accent-2);
-      background: var(--accent-soft); border: 1px solid var(--rule-2); padding: 5px 10px; border-radius: 8px; }
     .si-stack { display: flex; flex-direction: column; gap: 14px; }
     .si-card { border: 1px solid var(--rule); border-radius: 14px; background: var(--panel); padding: 14px 14px 10px; }
+    /* Captions are centred on every chart. The generated card's header keeps a
+       tag on the left and buttons on the right, so it is a grid with equal side
+       columns -- a plain flex row would centre the title between two unequal
+       blocks, which is not the middle of the card. */
+    .si-ct, .si-cs { text-align: center; }
     .si-ct { font-size: 14px; font-weight: 600; color: var(--ink); }
     .si-cs { font-size: 11.5px; color: var(--muted); margin: 1px 0 6px; }
-    .si-svg { width: 100%; height: auto; display: block; }
+    .si-plot { width: 100%; }
+    .si-svg { display: block; width: 100%; }
     .si-gl { stroke: var(--rule-2); stroke-width: 1; }
-    .si-tick { fill: var(--muted); font-family: var(--mono); font-size: 9px; }
-    .si-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 2px 0 8px; }
+    .si-day { stroke: var(--rule-2); stroke-width: 1; stroke-dasharray: 3 3; }
+    .si-tick { fill: var(--muted); font-family: var(--mono); font-size: 9.5px; }
+    .si-ylab { fill: var(--muted); font-family: var(--mono); font-size: 9.5px; }
+    .si-zero { stroke: var(--muted); stroke-width: 0.8; opacity: 0.55; }
+    .si-vchips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
+    .si-vchip {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 2px 4px 2px 7px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--card);
+      font-family: var(--mono); font-size: 10.5px; line-height: 1.5;
+    }
+    .si-vx {
+      border: 0; background: none; cursor: pointer; padding: 0 2px;
+      color: var(--muted); font-size: 12px; line-height: 1;
+    }
+    .si-vx:hover { color: var(--fg); }
+    .si-vclear {
+      border: 0; background: none; cursor: pointer; padding: 0 4px;
+      color: var(--muted); font-size: 10.5px; text-decoration: underline;
+    }
+    /* Centred: every chart on the page draws its legend through SILegend, so
+       this is the one place that decides where they sit. */
+    .si-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 2px 0 8px; }
     .si-lg { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-2); }
     .si-sw { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
-    .si-mini { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
-    .si-minicard { border: 1px solid var(--rule-2); border-radius: 10px; padding: 6px 8px 2px; background: var(--bg); }
+    .si-mini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 620px) { .si-mini { grid-template-columns: minmax(0, 1fr); } }
+    .si-minicard { border: 1px solid var(--rule-2); border-radius: 10px; padding: 6px 8px 4px; background: var(--bg); min-width: 0; }
     .si-mt { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; color: var(--accent-2); font-weight: 600; margin-bottom: 2px; }
-    .si-cong { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
     .si-sub2 { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
     .si-scroll { max-height: 480px; overflow: auto; }
-    .si-hsvg { display: block; min-width: 380px; }
+    .si-hsvg { display: block; width: 100%; }
     .si-hlabel { fill: var(--ink-2); font-family: var(--mono); font-size: 9.5px; }
     .si-hval { fill: var(--muted); font-family: var(--mono); font-size: 9px; }
-    .si-empty { color: var(--muted); font-size: 12px; padding: 22px 0; text-align: center; }
+    .si-empty { color: var(--muted); font-size: 12px; padding: 22px 0; text-align: center;
+      display: grid; place-items: center; }
     .si-note { font-size: 10.5px; color: var(--muted); margin: 6px 2px 2px; line-height: 1.45; }
     .si-status { color: var(--muted); font-size: 13px; padding: 40px 0; text-align: center; }
     .si-status code { font-family: var(--mono); font-size: 12px; color: var(--accent-2); }
+
+    /* ── generated charts ── */
+    .si-gen { display: flex; flex-direction: column; gap: 14px; margin-bottom: 14px; }
+    .si-gcard { border: 1px solid var(--accent-2); border-radius: 14px; background: var(--panel);
+      padding: 14px 14px 10px; box-shadow: 0 1px 10px rgba(0,0,0,.05); }
+    /* Equal side columns, so the caption sits at the middle of the CARD and
+       not merely between the tag and the buttons, which are different widths. */
+    .si-ghd { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr;
+      align-items: start; gap: 10px; }
+    .si-ghd > :first-child { justify-self: start; }
+    .si-gtag { font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em;
+      text-transform: uppercase; color: var(--accent-2); background: var(--accent-soft);
+      border-radius: 5px; padding: 2px 6px; flex: 0 0 auto; margin-top: 2px; }
+    .si-gacts { justify-self: end; display: flex; gap: 4px; }
+    .si-gbtn { font-size: 11px; color: var(--muted); border: 1px solid var(--rule);
+      background: var(--bg); border-radius: 7px; padding: 3px 9px; cursor: pointer; }
+    .si-gbtn:hover { color: var(--ink); border-color: var(--rule-2); }
+
+    /* ── options popup ── */
+    .si-mask { position: fixed; inset: 0; background: rgba(0,0,0,.42); z-index: 70;
+      display: grid; place-items: center; padding: 18px; }
+    .si-modal { width: min(560px, 100%); max-height: 82vh; overflow: auto;
+      background: var(--panel); border: 1px solid var(--rule-2); border-radius: 14px;
+      box-shadow: 0 18px 48px rgba(0,0,0,.28); }
+    .si-mhd { padding: 14px 16px 10px; border-bottom: 1px solid var(--rule); position: sticky;
+      top: 0; background: var(--panel); z-index: 1; }
+    .si-mt1 { font-family: var(--serif); font-size: 17px; color: var(--ink); line-height: 1.25; }
+    .si-mt2 { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+    .si-mbody { padding: 12px 16px 4px; }
+    .si-ft { padding: 10px 16px 14px; display: flex; gap: 8px; justify-content: flex-end;
+      border-top: 1px solid var(--rule); position: sticky; bottom: 0; background: var(--panel); }
+    .si-fld { margin-bottom: 12px; }
+    .si-lbl { font-family: var(--mono); font-size: 10px; letter-spacing: .07em;
+      text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px; }
+    .si-hint { font-size: 10.5px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+    .si-in, .si-sel { width: 100%; font-family: inherit; font-size: 12.5px; color: var(--ink);
+      background: var(--bg); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 8px; }
+    .si-sel[multiple] { padding: 4px; }
+    .si-row { display: flex; gap: 8px; }
+    .si-row > * { flex: 1; min-width: 0; }
+    .si-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .si-chip { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2); }
+    .si-chip.is-on { border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); }
+    .si-go { font-size: 12.5px; padding: 7px 16px; border-radius: 9px; cursor: pointer;
+      border: 1px solid var(--accent-2); background: var(--accent-2); color: #fff; }
+    .si-go[disabled] { opacity: .5; cursor: default; }
+    .si-cancel { font-size: 12.5px; padding: 7px 14px; border-radius: 9px; cursor: pointer;
+      border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2); }
   `;
 
   const d = data || {};
@@ -1521,10 +2371,36 @@ function StatsIllustratorHome() {
         <div className="si-logo"><I.Chart size={20} /></div>
         <div>
           <h1 className="si-h1">Stats Illustrator</h1>
-          <div className="si-sub">Most-recent-day ERCOT market &amp; grid dashboard — live from the local database</div>
+          <div className="si-sub">Rolling 7-day ERCOT market &amp; grid dashboard — live from the local database</div>
         </div>
-        {state === "ready" && d.date && <div className="si-date">{d.date}</div>}
+        {/* No date here: every chart opens its own subtitle with the span it
+            covers (siRangeText). The cards do not all cover the same span, so a
+            single header date was wrong for whichever one stopped short. */}
       </div>
+
+      {modal && (
+        <SIChartModal
+          topic={modal.topic}
+          initial={modal.initial}
+          onClose={() => setModal(null)}
+          onSubmit={spec => {
+            setModal(null);
+            setGen(prev => [{ key: "g" + Date.now(), spec }].concat(
+              prev.filter(g => g.spec.topic !== spec.topic)));
+          }} />
+      )}
+
+      {gen.length > 0 && (
+        <div className="si-gen">
+          {gen.map(g => (
+            <SIGenCard key={g.key} spec={g.spec}
+              onReopen={() => setModal({
+                topic: { id: g.spec.topic, title: g.spec.title, category: "", note: null },
+                initial: g.spec.form_state })}
+              onRemove={() => setGen(prev => prev.filter(x => x.key !== g.key))} />
+          ))}
+        </div>
+      )}
 
       {state === "loading" && <div className="si-status">Loading dashboard…</div>}
       {state === "error" && (
@@ -1536,35 +2412,67 @@ function StatsIllustratorHome() {
       )}
 
       {state === "ready" && (() => {
-        const ph = d.prices_hub, am = d.as_mcpc, lz = d.load_zone, cg = d.congestion;
-        const hasZones = lz.zones.some(z => lz.stacks[z].some(v => v != null));
+        const ph = d.prices_hub, am = d.as_mcpc, ld = d.load, cg = d.congestion, cov = d.coverage || {};
+        const days = d.days, hours = d.hours;
+
+        // One scale for every MCPC sub-plot, so a tall spike in one product
+        // means the same thing as a tall spike in another.
+        const asDomain = siDomain([].concat(
+          ...am.types.map(t => [(am.series[t] || {}).dam, (am.series[t] || {}).rtm])));
+
+        // Ranked bars have no time axis to read a span off, so they carry the
+        // window they were summed over.
+        const winRange = (days || []).length
+          ? { from: days[0], to: days[days.length - 1], days: days.length } : null;
+
+        const bothLegend = [
+          { name: "Day-ahead (hourly)", color: SI_COL.dam },
+          { name: "Real-time (15-minute)", color: SI_COL.sced },
+        ];
+
         return (
           <div className="si-stack">
-            {/* (a) settlement-point prices at HB_BUSAVG */}
+            {/* (a) settlement-point prices — DAM and RTM on the same axes */}
             <div className="si-card">
               <div className="si-ct">Settlement-point prices — {ph.point}</div>
-              <div className="si-cs">DAM hourly vs SCED 15-minute, $/MWh by hour of day</div>
-              <SILegend items={[{ name: "DAM (hourly)", color: SI_COL.dam }, { name: "SCED (15-min)", color: SI_COL.sced }]} />
-              <SIXY series={[
-                { x: ph.dam.hours, y: ph.dam.price, color: SI_COL.dam },
-                { x: ph.sced.x, y: ph.sced.price, color: SI_COL.sced, dots: true, width: 1.5 },
+              <div className="si-cs">
+                {siRangeText(siCovered([ph.dam, ph.rtm], days))} · $/MWh — day-ahead held flat
+                across each hour, real-time flat across each 15-minute interval
+              </div>
+              <SILegend items={bothLegend} />
+              <SIXY days={days} hours={hours} yLabel="$/MWh" series={[
+                { ...ph.dam, color: SI_COL.dam, width: 1.6 },
+                { ...ph.rtm, color: SI_COL.sced, width: 1.4 },
               ]} />
+              {cov.rtm_price_ivals < cov.rtm_price_max && (
+                <div className="si-note">
+                  Real-time coverage is partial: {cov.rtm_price_ivals} of {cov.rtm_price_max} 15-minute
+                  intervals are in the database for this window. The line breaks across the intervals
+                  that were never captured rather than drawing through them.
+                </div>
+              )}
             </div>
 
-            {/* (b) AS MCPCs — one sub-chart per type */}
+            {/* (b) AS MCPCs — two sub-plots a row, one shared y scale */}
             <div className="si-card">
               <div className="si-ct">Ancillary-service MCPCs by type</div>
-              <div className="si-cs">Clearing price $/MW by hour — DAM hourly vs SCED real-time interval</div>
-              <SILegend items={[{ name: "DAM", color: SI_COL.dam }, { name: "SCED (real-time)", color: SI_COL.sced }]} />
+              <div className="si-cs">
+                {siRangeText(siCovered(
+                  [].concat(...am.types.map(t => [(am.series[t] || {}).dam, (am.series[t] || {}).rtm])),
+                  days))}{" · "}
+                Clearing price $/MW, day-ahead against real-time. All five sub-plots share one y scale
+                {asDomain ? ` (${siFmt(asDomain[0])} – ${siFmt(asDomain[1])})` : ""}, so their heights are comparable.
+              </div>
+              <SILegend items={bothLegend} />
               <div className="si-mini">
                 {am.types.map(t => {
-                  const s = am.series[t] || { dam: [], rt_x: [], rt: [] };
+                  const s = am.series[t] || {};
                   return (
                     <div key={t} className="si-minicard">
                       <div className="si-mt">{t}</div>
-                      <SIXY height={148} series={[
-                        { x: am.hours, y: s.dam, color: SI_COL.dam },
-                        { x: s.rt_x, y: s.rt, color: SI_COL.sced, dots: true, width: 1.5 },
+                      <SIXY days={days} hours={hours} yLabel="$/MW" domain={asDomain} series={[
+                        { ...(s.dam || { x: [], y: [], step: 1 }), color: SI_COL.dam, width: 1.5 },
+                        { ...(s.rtm || { x: [], y: [], step: 0.25 }), color: SI_COL.sced, width: 1.3 },
                       ]} />
                     </div>
                   );
@@ -1572,38 +2480,60 @@ function StatsIllustratorHome() {
               </div>
             </div>
 
-            {/* (c) actual load by forecast zone (stacked) + day-ahead forecast */}
+            {/* (c) system-wide load — day-ahead forecast against realized */}
             <div className="si-card">
-              <div className="si-ct">Load by forecast zone vs day-ahead forecast</div>
-              <div className="si-cs">Actual system load stacked by forecast zone (sum = system-wide demand), MW by hour</div>
+              <div className="si-ct">System-wide load — forecast vs actual</div>
+              <div className="si-cs">
+                {siRangeText(siCovered([
+                  { x: (ld.forecast || []).map((_, i) => i), y: ld.forecast || [] },
+                  { x: (ld.actual || []).map((_, i) => i), y: ld.actual || [] },
+                ], days))} · MW by hour (GEN-55). Day-ahead forecast against realized load,
+                each held flat across its hour; the gap between them is the day-ahead forecast error.
+              </div>
               <SILegend items={[
-                ...lz.zones.map((z, i) => ({ name: z, color: SI_ZONE[i] })),
-                { name: "Day-ahead forecast", color: SI_COL.forecast, dash: true },
+                { name: "Day-ahead forecast", color: SI_COL.dam },
+                { name: "Real-time actual", color: SI_COL.sced },
               ]} />
-              <SIStack hours={lz.hours} zones={lz.zones} stacks={lz.stacks}
-                       line={lz.forecast} colors={SI_ZONE} lineColor={SI_COL.forecast} />
-              {!hasZones ? <div className="si-note">Actual load by forecast zone is unavailable for this day (that source lags the DAM tables) — showing the day-ahead forecast only. Pass <code>?date=</code> an earlier day for the stacked zones.</div> : null}
+              <SIXY days={days} hours={hours} yLabel="MW" series={[
+                { x: (ld.forecast || []).map((_, i) => i), y: ld.forecast || [], step: 1,
+                  color: SI_COL.dam, width: 1.6 },
+                { x: (ld.actual || []).map((_, i) => i), y: ld.actual || [], step: 1,
+                  color: SI_COL.sced, width: 1.4 },
+              ]} />
+              {cov.actual_hours < cov.load_hours_max && (
+                <div className="si-note">
+                  Realized load covers {cov.actual_hours} of {cov.load_hours_max} hours in this
+                  window — GEN-55 publishes a day's actuals the following morning.
+                </div>
+              )}
             </div>
 
-            {/* (d) congestion rents — DAM and SCED side by side */}
+            {/* (d) + (e) congestion rents — a card each, stacked. The two
+                   markets bind different constraints, so they are ranked
+                   independently and share neither an axis nor a row. */}
             <div className="si-card">
-              <div className="si-ct">Top-20 congestion rents by constraint</div>
-              <div className="si-cs">Shadow price × constraint value, summed over the day ($), from → to station</div>
-              <div className="si-cong">
-                <div>
-                  <div className="si-sub2">Day-Ahead (NP4-191)</div>
-                  <div className="si-scroll">
-                    <SIHBar color={SI_COL.dam} empty="No DAM congestion on this day."
-                            rows={(cg.dam || []).map(c => ({ label: (c.from || "?") + " → " + (c.to || "?"), value: c.rent }))} />
-                  </div>
-                </div>
-                <div>
-                  <div className="si-sub2">Real-Time / SCED (NP6-86)</div>
-                  <div className="si-scroll">
-                    <SIHBar color={SI_COL.sced} empty="No SCED congestion on this day."
-                            rows={(cg.sced || []).map(c => ({ label: (c.from || "?") + " → " + (c.to || "?"), value: c.rent }))} />
-                  </div>
-                </div>
+              <div className="si-ct">Top-20 congestion rents — Day-Ahead</div>
+              <div className="si-cs">
+                {siRangeText(winRange)} · NP4-191. Shadow price × constraint value, summed over
+                the window ($), from → to station
+              </div>
+              <div className="si-scroll">
+                <SIHBar color={SI_COL.dam} empty="No DAM congestion in this window."
+                        rows={(cg.dam || []).map(c => ({
+                          label: (c.from || "?") + " → " + (c.to || "?"), value: c.rent }))} />
+              </div>
+            </div>
+
+            <div className="si-card">
+              <div className="si-ct">Top-20 congestion rents — Real-Time / SCED</div>
+              <div className="si-cs">
+                {siRangeText(winRange)} · NP6-86. Shadow price × constraint value × 5/60, summed
+                over the window ($), from → to station
+              </div>
+              <div className="si-scroll">
+                <SIHBar color={SI_COL.sced} empty="No SCED congestion in this window."
+                        rows={(cg.sced || []).map(c => ({
+                          label: (c.from || "?") + " → " + (c.to || "?"), value: c.rent }))} />
               </div>
             </div>
           </div>

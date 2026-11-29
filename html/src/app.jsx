@@ -56,6 +56,12 @@ function App() {
   // Gallery navigation: keyword search → chart list → chart image.
   const [activeGalleryKeyword, setActiveGalleryKeyword] = React.useState(null); // { keyword_id, term }
   const [activeGalleryChart, setActiveGalleryChart] = React.useState(null);     // chart_id
+  // A charting topic clicked in the right panel, handed to Stats Illustrator so
+  // the options popup and the generated chart live in the content window (the
+  // panel is far too narrow for real controls). Carries `at` so clicking the
+  // same topic twice is a new request rather than an identical object React
+  // would skip re-rendering for.
+  const [chartTopic, setChartTopic] = React.useState(null);
   // A submitted document selected from an issue's "Documents Submitted" list —
   // its summary renders in the content window. { ...docEntry, issueId, cat }.
   const [activeRuleDoc, setActiveRuleDoc] = React.useState(null);
@@ -289,7 +295,9 @@ function App() {
                     ? <MeetingTracksGroupHome committee={activeMeetingGroup} groupName={activeMeetingGroupName} onBack={() => { setActiveMeetingGroup(null); setActiveMeetingDate(null); }} onDocClick={onMeetingDocClick} onMeetingFocus={setActiveMeetingDate}/>
                     : <MeetingTracksOrgChart onGroupClick={onMeetingGroupClick}/>)
                 : activeSection === "stats-illustrated"
-                ? <StatsIllustratorHome/>
+                ? <StatsIllustratorHome
+                    chartRequest={chartTopic}
+                    onChartRequestDone={() => setChartTopic(null)}/>
                 : activeSection === "gallery"
                 ? <GalleryHome
                     keyword={activeGalleryKeyword}
@@ -342,6 +350,7 @@ function App() {
         onClose={() => setRightOpen(false)}
         onRunPrompt={onRunPrompt}
         onArtifactClick={onArtifactClick}
+        onChartTopic={setChartTopic}
         context={{ section: activeSection, code: activePaperCode, meetingGroup: activeMeetingGroup, meetingGroupName: activeMeetingGroupName, meetingDate: activeMeetingDate, meetingDoc: activeMeetingDoc, nprr: activeNprr, copmgrr: activeCopmgrr, pgrr: activePgrr, scr: activeScr, nogrr: activeNogrr, rmgrr: activeRmgrr, ruleDoc: activeRuleDoc,
                    galleryKeyword: activeGalleryKeyword, galleryChart: activeGalleryChart }}
       />

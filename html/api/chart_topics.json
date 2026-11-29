@@ -1,0 +1,2332 @@
+{
+ "generated_at": "2026-11-24T12:57:44",
+ "window_days": 14,
+ "topic_count": 72,
+ "categories": [
+  {
+   "name": "Prices & settlement",
+   "topics": [
+    {
+     "id": "dam-settlement-point-prices-by-hub-load-zone",
+     "title": "DAM settlement-point prices by hub / load zone",
+     "category": "Prices & settlement",
+     "note": "built — Stats Illustrator",
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_190_cd_dam_settlement_point_prices"
+     ],
+     "sources": [
+      {
+       "stem": "np4_190",
+       "table": "np4_190_cd_dam_settlement_point_prices",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "dam-hourly-lmps-nodal-surface-biggest-movers",
+     "title": "DAM hourly LMPs — nodal surface, biggest movers",
+     "category": "Prices & settlement",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_183_cd_dam_hourly_lmps"
+     ],
+     "sources": [
+      {
+       "stem": "np4_183",
+       "table": "np4_183_cd_dam_hourly_lmps",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "hub-to-hub-and-hub-to-load-zone-basis-spreads",
+     "title": "Hub-to-hub and hub-to-load-zone basis spreads",
+     "category": "Prices & settlement",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_190_cd_dam_settlement_point_prices"
+     ],
+     "sources": [
+      {
+       "stem": "np4_190",
+       "table": "np4_190_cd_dam_settlement_point_prices",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "dam-system-lambda-against-hub-price",
+     "title": "DAM system lambda against hub price",
+     "category": "Prices & settlement",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_523_cd_dam_system_lambda",
+      "np4_190_cd_dam_settlement_point_prices"
+     ],
+     "sources": [
+      {
+       "stem": "np4_523",
+       "table": "np4_523_cd_dam_system_lambda",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np4_190",
+       "table": "np4_190_cd_dam_settlement_point_prices",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "price-correction-frequency-and-magnitude",
+     "title": "Price-correction frequency and magnitude",
+     "category": "Prices & settlement",
+     "note": null,
+     "status": "stale",
+     "fill": 0.0,
+     "last": "2026-08-30",
+     "tables": [
+      "np4_196_m_dam_price_corrections",
+      "np4_197_m_pricecorrection_rtm_eblmp"
+     ],
+     "sources": [
+      {
+       "stem": "np4_196",
+       "table": "np4_196_m_dam_price_corrections",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 1.0,
+       "last": "2026-11-16",
+       "freq": "Event - As Needed",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np4_197",
+       "table": "np4_197_m_pricecorrection_rtm_eblmp",
+       "date_col": "content_date",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2026-08-30",
+       "freq": "Event - As Needed",
+       "expect": 1,
+       "members": 10
+      }
+     ]
+    },
+    {
+     "id": "real-time-lmps-by-electrical-bus-resource-node",
+     "title": "Real-time LMPs by electrical bus / resource node",
+     "category": "Prices & settlement",
+     "note": null,
+     "status": "partial",
+     "fill": 0.116,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_787_cd_lmps_by_electrical_bus",
+      "np6_788_cd_lmps_by_resource_nodes_load_zones_and_tr"
+     ],
+     "sources": [
+      {
+       "stem": "np6_787",
+       "table": "np6_787_cd_lmps_by_electrical_bus",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.116,
+       "last": "2026-11-24",
+       "freq": "Event - Per SCED Run",
+       "expect": 288,
+       "members": 1
+      },
+      {
+       "stem": "np6_788",
+       "table": "np6_788_cd_lmps_by_resource_nodes_load_zones_and_tr",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1167,
+       "last": "2026-11-24",
+       "freq": "Event - Per SCED Run",
+       "expect": 288,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "sced-system-lambda-capped-vs-uncapped",
+     "title": "SCED system lambda, capped vs uncapped",
+     "category": "Prices & settlement",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1104,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_322_cd_sced_system_lambda"
+     ],
+     "sources": [
+      {
+       "stem": "np6_322",
+       "table": "np6_322_cd_sced_system_lambda",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1104,
+       "last": "2026-11-24",
+       "freq": "Event - Per SCED Run",
+       "expect": 288,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "real-time-price-adders-rdpa-ruc-rmr-reliability",
+     "title": "Real-time price adders (RDPA, RUC, RMR, reliability)",
+     "category": "Prices & settlement",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1104,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_323_cd_real_time_price_adders_by_sced_interval",
+      "np6_324_cd_real_time_price_adders_for_15_minute_set"
+     ],
+     "sources": [
+      {
+       "stem": "np6_323",
+       "table": "np6_323_cd_real_time_price_adders_by_sced_interval",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1104,
+       "last": "2026-11-24",
+       "freq": "Event - Per SCED Run",
+       "expect": 288,
+       "members": 1
+      },
+      {
+       "stem": "np6_324",
+       "table": "np6_324_cd_real_time_price_adders_for_15_minute_set",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1771,
+       "last": "2026-11-24",
+       "freq": "Chron - 15 Minutes",
+       "expect": 96,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "price-for-sog-and-lmp-by-sog-including-adders",
+     "title": "Price for SOG and LMP by SOG including adders",
+     "category": "Prices & settlement",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1104,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_326_cd_real_time_price_for_sog",
+      "np6_327_cd_lmp_by_sog_including_price_adders"
+     ],
+     "sources": [
+      {
+       "stem": "np6_326",
+       "table": "np6_326_cd_real_time_price_for_sog",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1771,
+       "last": "2026-11-24",
+       "freq": "Chron - 15 Minutes",
+       "expect": 96,
+       "members": 1
+      },
+      {
+       "stem": "np6_327",
+       "table": "np6_327_cd_lmp_by_sog_including_price_adders",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1104,
+       "last": "2026-11-24",
+       "freq": "Event - Per SCED Run",
+       "expect": 288,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "rtm-settlement-point-prices",
+     "title": "RTM settlement-point prices",
+     "category": "Prices & settlement",
+     "note": "built — Stats Illustrator",
+     "status": "partial",
+     "fill": 0.1806,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_905_cd_settlement_point_prices_at_resource_node"
+     ],
+     "sources": [
+      {
+       "stem": "np6_905",
+       "table": "np6_905_cd_settlement_point_prices_at_resource_node",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1806,
+       "last": "2026-11-24",
+       "freq": "Chron - 15 Minutes",
+       "expect": 96,
+       "members": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Ancillary services",
+   "topics": [
+    {
+     "id": "dam-mcpc-by-product",
+     "title": "DAM MCPC by product",
+     "category": "Ancillary services",
+     "note": "built — Stats Illustrator",
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_188_cd_dam_clearing_prices_for_capacity"
+     ],
+     "sources": [
+      {
+       "stem": "np4_188",
+       "table": "np4_188_cd_dam_clearing_prices_for_capacity",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "as-plan-against-as-actually-sold",
+     "title": "AS plan against AS actually sold",
+     "category": "Ancillary services",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_33_cd_dam_ancillary_service_plan",
+      "np4_532_cd_dam_total_ancillary_services_sold"
+     ],
+     "sources": [
+      {
+       "stem": "np4_33",
+       "table": "np4_33_cd_dam_ancillary_service_plan",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np4_532",
+       "table": "np4_532_cd_dam_total_ancillary_services_sold",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "as-demand-curves-dam-and-sced-shape-over-time",
+     "title": "AS demand curves — DAM and SCED, shape over time",
+     "category": "Ancillary services",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_212_cd_dam_and_sced_ancillary_service_demand_cu"
+     ],
+     "sources": [
+      {
+       "stem": "np4_212",
+       "table": "np4_212_cd_dam_and_sced_ancillary_service_demand_cu",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "ruc-as-demand-curves-hourly-daily-weekly",
+     "title": "RUC AS demand curves — hourly / daily / weekly",
+     "category": "Ancillary services",
+     "note": null,
+     "status": "partial",
+     "fill": 0.0417,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_213_cd_hourly_ruc_ancillary_service_demand_curv",
+      "np4_214_cd_daily_ruc_ancillary_service_demand_curve",
+      "np4_215_cd_weekly_ruc_ancillary_service_demand_curv"
+     ],
+     "sources": [
+      {
+       "stem": "np4_213",
+       "table": "np4_213_cd_hourly_ruc_ancillary_service_demand_curv",
+       "date_col": "deliverydate",
+       "status": "partial",
+       "fill": 0.0417,
+       "last": "2026-11-23",
+       "freq": "Event - Per HRUC Run",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np4_214",
+       "table": "np4_214_cd_daily_ruc_ancillary_service_demand_curve",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DRUC Run",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np4_215",
+       "table": "np4_215_cd_weekly_ruc_ancillary_service_demand_curv",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-12-01",
+       "freq": "Event - Per WRUC Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "aggregated-as-offer-curves-the-supply-stack",
+     "title": "Aggregated AS offer curves — the supply stack",
+     "category": "Ancillary services",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_19_cd_dam_aggregated_ancillary_service_offer_c"
+     ],
+     "sources": [
+      {
+       "stem": "np4_19",
+       "table": "np4_19_cd_dam_aggregated_ancillary_service_offer_c",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "ruc-as-deployment-projected-against-actual",
+     "title": "RUC AS deployment, projected against actual",
+     "category": "Ancillary services",
+     "note": null,
+     "status": "partial",
+     "fill": 0.0417,
+     "last": "2026-11-23",
+     "tables": [
+      "np5_525_cd_weekly_ruc_ancillary_service_deployment",
+      "np5_526_cd_projected_ancillary_service_deployments",
+      "np5_527_cd_daily_ruc_ancillary_service_deployment_f",
+      "np5_528_cd_hourly_ruc_ancillary_service_deployment"
+     ],
+     "sources": [
+      {
+       "stem": "np5_525",
+       "table": "np5_525_cd_weekly_ruc_ancillary_service_deployment",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per WRUC Run",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np5_526",
+       "table": "np5_526_cd_projected_ancillary_service_deployments",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np5_527",
+       "table": "np5_527_cd_daily_ruc_ancillary_service_deployment_f",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DRUC Run",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np5_528",
+       "table": "np5_528_cd_hourly_ruc_ancillary_service_deployment",
+       "date_col": "deliverydate",
+       "status": "partial",
+       "fill": 0.0417,
+       "last": "2026-11-23",
+       "freq": "Event - Per HRUC Run",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "as-capability-of-resources-available",
+     "title": "AS capability of resources available",
+     "category": "Ancillary services",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1102,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_328_cd_total_capability_of_resources_available"
+     ],
+     "sources": [
+      {
+       "stem": "np6_328",
+       "table": "np6_328_cd_total_capability_of_resources_available",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1102,
+       "last": "2026-11-24",
+       "freq": "Event - Per SCED Run",
+       "expect": 288,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "real-time-mcpc-by-product",
+     "title": "Real-time MCPC by product",
+     "category": "Ancillary services",
+     "note": "built — Stats Illustrator",
+     "status": "partial",
+     "fill": 0.1157,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_331_cd_real_time_clearing_prices_for_capacity_b",
+      "np6_332_cd_real_time_clearing_prices_for_capacity_b"
+     ],
+     "sources": [
+      {
+       "stem": "np6_331",
+       "table": "np6_331_cd_real_time_clearing_prices_for_capacity_b",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1826,
+       "last": "2026-11-24",
+       "freq": "Chron - 15 Minutes",
+       "expect": 96,
+       "members": 1
+      },
+      {
+       "stem": "np6_332",
+       "table": "np6_332_cd_real_time_clearing_prices_for_capacity_b",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1157,
+       "last": "2026-11-24",
+       "freq": "Event - Per SCED Run",
+       "expect": 288,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "total-as-offers-submitted",
+     "title": "Total AS offers submitted",
+     "category": "Ancillary services",
+     "note": null,
+     "status": "stale",
+     "fill": 0.0,
+     "last": "2025-12-05",
+     "tables": [
+      "np4_179_cd_total_ancillary_service_offers"
+     ],
+     "sources": [
+      {
+       "stem": "np4_179",
+       "table": "np4_179_cd_total_ancillary_service_offers",
+       "date_col": "content_date",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2025-12-05",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Load & demand",
+   "topics": [
+    {
+     "id": "system-wide-load-forecast-against-actual",
+     "title": "System-wide load: forecast against actual",
+     "category": "Load & demand",
+     "note": "built — Stats Illustrator",
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "gen_55_cd_hourly_real_time_load_vs_actual_report"
+     ],
+     "sources": [
+      {
+       "stem": "gen_55",
+       "table": "gen_55_cd_hourly_real_time_load_vs_actual_report",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "day-ahead-forecast-error-bias-and-mape-by-hour-of-day",
+     "title": "Day-ahead forecast error — bias and MAPE by hour of day",
+     "category": "Load & demand",
+     "note": "high value, no new plumbing",
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "gen_55_cd_hourly_real_time_load_vs_actual_report"
+     ],
+     "sources": [
+      {
+       "stem": "gen_55",
+       "table": "gen_55_cd_hourly_real_time_load_vs_actual_report",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "current-day-against-day-ahead-forecast-skill",
+     "title": "Current-day against day-ahead forecast skill",
+     "category": "Load & demand",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "gen_55_cd_hourly_real_time_load_vs_actual_report"
+     ],
+     "sources": [
+      {
+       "stem": "gen_55",
+       "table": "gen_55_cd_hourly_real_time_load_vs_actual_report",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "seven-day-load-forecast-by-weather-zone-model",
+     "title": "Seven-day load forecast by weather zone / model",
+     "category": "Load & demand",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np3_561_cd_seven_day_load_forecast_by_weather_zone",
+      "np3_565_cd_seven_day_load_forecast_by_model_and_wea",
+      "np3_566_cd_seven_day_load_forecast_by_model_and_stu"
+     ],
+     "sources": [
+      {
+       "stem": "np3_561",
+       "table": "np3_561_cd_seven_day_load_forecast_by_weather_zone",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np3_565",
+       "table": "np3_565_cd_seven_day_load_forecast_by_model_and_wea",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np3_566",
+       "table": "np3_566_cd_seven_day_load_forecast_by_model_and_stu",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "forecast-convergence-how-a-day-s-forecast-moves-as-it-nears",
+     "title": "Forecast convergence — how a day's forecast moves as it nears",
+     "category": "Load & demand",
+     "note": null,
+     "status": "stale",
+     "fill": 0.0,
+     "last": "2026-08-27",
+     "tables": [
+      "np3_560_cd_7d_load_fcast_by_fzn"
+     ],
+     "sources": [
+      {
+       "stem": "np3_560",
+       "table": "np3_560_cd_7d_load_fcast_by_fzn",
+       "date_col": "delivery_date",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2026-08-27",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "intra-hour-load-forecast-by-weather-zone",
+     "title": "Intra-hour load forecast by weather zone",
+     "category": "Load & demand",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1743,
+     "last": "2026-11-24",
+     "tables": [
+      "np3_562_cd_intra_hour_load_forecast_by_weather_zone"
+     ],
+     "sources": [
+      {
+       "stem": "np3_562",
+       "table": "np3_562_cd_intra_hour_load_forecast_by_weather_zone",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1743,
+       "last": "2026-11-24",
+       "freq": "Chron - 5 Minutes",
+       "expect": 288,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "load-distribution-factors-by-zone",
+     "title": "Load distribution factors by zone",
+     "category": "Load & demand",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-27",
+     "tables": [
+      "np4_159_cd_load_distribution_factors"
+     ],
+     "sources": [
+      {
+       "stem": "np4_159",
+       "table": "np4_159_cd_load_distribution_factors",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-27",
+       "freq": "Event - As Needed",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "dc-tie-schedules-and-realised-flows",
+     "title": "DC tie schedules and realised flows",
+     "category": "Load & demand",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1667,
+     "last": "2026-11-24",
+     "tables": [
+      "np3_765_cd_approved_dc_tie_schedules",
+      "np6_626_cd_state_estimator_load_report_dc_ties_flow"
+     ],
+     "sources": [
+      {
+       "stem": "np3_765",
+       "table": "np3_765_cd_approved_dc_tie_schedules",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-12-01",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np6_626",
+       "table": "np6_626_cd_state_estimator_load_report_dc_ties_flow",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1667,
+       "last": "2026-11-24",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "actual-load-by-weather-zone-forecast-zone",
+     "title": "Actual load by weather zone / forecast zone",
+     "category": "Load & demand",
+     "note": "superseded by gen_55 for the system total",
+     "status": "stale",
+     "fill": 0.0,
+     "last": "2026-11-06",
+     "tables": [
+      "np6_345_cd_actual_system_load_by_weather_zone",
+      "np6_346_cd_actual_system_load_by_forecast_zone"
+     ],
+     "sources": [
+      {
+       "stem": "np6_345",
+       "table": "np6_345_cd_actual_system_load_by_weather_zone",
+       "date_col": "operday",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2026-11-06",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np6_346",
+       "table": "np6_346_cd_actual_system_load_by_forecast_zone",
+       "date_col": "operday",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2026-11-06",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "system-wide-demand",
+     "title": "System-wide demand",
+     "category": "Load & demand",
+     "note": null,
+     "status": "partial",
+     "fill": 0.125,
+     "last": "2026-11-23",
+     "tables": [
+      "np6_235_cd_system_wide_demand"
+     ],
+     "sources": [
+      {
+       "stem": "np6_235",
+       "table": "np6_235_cd_system_wide_demand",
+       "date_col": "deliverydate",
+       "status": "partial",
+       "fill": 0.125,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "actual-load-by-study-area",
+     "title": "Actual load by study area",
+     "category": "Load & demand",
+     "note": null,
+     "status": "stale",
+     "fill": null,
+     "last": null,
+     "tables": [
+      "np6_344_cd_actual_system_load_by_study_area"
+     ],
+     "sources": [
+      {
+       "stem": "np6_344",
+       "table": "np6_344_cd_actual_system_load_by_study_area",
+       "date_col": null,
+       "status": "stale",
+       "fill": null,
+       "last": null,
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Renewables",
+   "topics": [
+    {
+     "id": "wind-actual-against-stwpf-wgrpp-and-cop-hsl",
+     "title": "Wind: actual against STWPF, WGRPP and COP HSL",
+     "category": "Renewables",
+     "note": "strongest untapped set",
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_732_cd_wind_power_production_hourly_averaged_ac",
+      "np4_742_cd_wind_power_production_hourly_averaged_ac"
+     ],
+     "sources": [
+      {
+       "stem": "np4_732",
+       "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np4_742",
+       "table": "np4_742_cd_wind_power_production_hourly_averaged_ac",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "solar-actual-against-stppf-pvgrpp-and-cop-hsl",
+     "title": "Solar: actual against STPPF, PVGRPP and COP HSL",
+     "category": "Renewables",
+     "note": "strongest untapped set",
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_737_cd_solar_power_production_hourly_averaged_a",
+      "np4_745_cd_solar_power_production_hourly_averaged_a"
+     ],
+     "sources": [
+      {
+       "stem": "np4_737",
+       "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np4_745",
+       "table": "np4_745_cd_solar_power_production_hourly_averaged_a",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "renewable-forecast-error-by-horizon-and-hour",
+     "title": "Renewable forecast error by horizon and hour",
+     "category": "Renewables",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_732_cd_wind_power_production_hourly_averaged_ac",
+      "np4_737_cd_solar_power_production_hourly_averaged_a"
+     ],
+     "sources": [
+      {
+       "stem": "np4_732",
+       "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np4_737",
+       "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "wind-and-solar-by-load-zone",
+     "title": "Wind and solar by load zone",
+     "category": "Renewables",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_732_cd_wind_power_production_hourly_averaged_ac",
+      "np4_737_cd_solar_power_production_hourly_averaged_a"
+     ],
+     "sources": [
+      {
+       "stem": "np4_732",
+       "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np4_737",
+       "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "hourly-regional-wind-and-solar-forecast",
+     "title": "Hourly regional wind and solar forecast",
+     "category": "Renewables",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_442_cd_hourly_system_wide_and_regional_wind_for",
+      "np4_443_cd_hourly_system_wide_and_regional_solar_fo"
+     ],
+     "sources": [
+      {
+       "stem": "np4_442",
+       "table": "np4_442_cd_hourly_system_wide_and_regional_wind_for",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np4_443",
+       "table": "np4_443_cd_hourly_system_wide_and_regional_solar_fo",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "intra-hour-wind-solar-forecast-by-region",
+     "title": "Intra-hour wind / solar forecast by region",
+     "category": "Renewables",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1845,
+     "last": "2026-11-24",
+     "tables": [
+      "np4_751_cd_intra_hour_wind_power_forecast_by_geogra",
+      "np4_752_cd_intra_hour_solar_power_forecast_by_geogr"
+     ],
+     "sources": [
+      {
+       "stem": "np4_751",
+       "table": "np4_751_cd_intra_hour_wind_power_forecast_by_geogra",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1845,
+       "last": "2026-11-24",
+       "freq": "Chron - 5 Minutes",
+       "expect": 288,
+       "members": 1
+      },
+      {
+       "stem": "np4_752",
+       "table": "np4_752_cd_intra_hour_solar_power_forecast_by_geogr",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.185,
+       "last": "2026-11-24",
+       "freq": "Chron - 5 Minutes",
+       "expect": 288,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "renewable-share-of-system-load",
+     "title": "Renewable share of system load",
+     "category": "Renewables",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_732_cd_wind_power_production_hourly_averaged_ac",
+      "np4_737_cd_solar_power_production_hourly_averaged_a",
+      "gen_55_cd_hourly_real_time_load_vs_actual_report"
+     ],
+     "sources": [
+      {
+       "stem": "np4_732",
+       "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np4_737",
+       "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "gen_55",
+       "table": "gen_55_cd_hourly_real_time_load_vs_actual_report",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "curtailment-proxy-hsl-minus-actual-generation",
+     "title": "Curtailment proxy — HSL minus actual generation",
+     "category": "Renewables",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_732_cd_wind_power_production_hourly_averaged_ac",
+      "np4_737_cd_solar_power_production_hourly_averaged_a"
+     ],
+     "sources": [
+      {
+       "stem": "np4_732",
+       "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np4_737",
+       "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
+       "date_col": "delivery_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "five-minute-renewable-production",
+     "title": "Five-minute renewable production",
+     "category": "Renewables",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1238,
+     "last": "2026-11-24",
+     "tables": [
+      "np4_733_cd_wind_power_production_actual_5_minute_av",
+      "np4_738_cd_solar_power_production_actual_5_minute_a",
+      "np4_743_cd_wind_power_production_actual_5_minute_av",
+      "np4_746_cd_solar_power_production_actual_5_minute_a"
+     ],
+     "sources": [
+      {
+       "stem": "np4_733",
+       "table": "np4_733_cd_wind_power_production_actual_5_minute_av",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1245,
+       "last": "2026-11-24",
+       "freq": "Chron - 5 Minutes",
+       "expect": 288,
+       "members": 1
+      },
+      {
+       "stem": "np4_738",
+       "table": "np4_738_cd_solar_power_production_actual_5_minute_a",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1238,
+       "last": "2026-11-24",
+       "freq": "Chron - 5 Minutes",
+       "expect": 288,
+       "members": 1
+      },
+      {
+       "stem": "np4_743",
+       "table": "np4_743_cd_wind_power_production_actual_5_minute_av",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1243,
+       "last": "2026-11-24",
+       "freq": "Chron - 5 Minutes",
+       "expect": 288,
+       "members": 1
+      },
+      {
+       "stem": "np4_746",
+       "table": "np4_746_cd_solar_power_production_actual_5_minute_a",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1396,
+       "last": "2026-11-24",
+       "freq": "Chron - 5 Minutes",
+       "expect": 288,
+       "members": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Congestion & transmission",
+   "topics": [
+    {
+     "id": "dam-congestion-rents-by-constraint",
+     "title": "DAM congestion rents by constraint",
+     "category": "Congestion & transmission",
+     "note": "built — Stats Illustrator",
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_191_cd_dam_shadow_prices"
+     ],
+     "sources": [
+      {
+       "stem": "np4_191",
+       "table": "np4_191_cd_dam_shadow_prices",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "most-frequently-binding-constraints-ranked-by-hours-bound",
+     "title": "Most-frequently-binding constraints, ranked by hours bound",
+     "category": "Congestion & transmission",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_191_cd_dam_shadow_prices"
+     ],
+     "sources": [
+      {
+       "stem": "np4_191",
+       "table": "np4_191_cd_dam_shadow_prices",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "shadow-price-duration-curves",
+     "title": "Shadow-price duration curves",
+     "category": "Congestion & transmission",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_191_cd_dam_shadow_prices"
+     ],
+     "sources": [
+      {
+       "stem": "np4_191",
+       "table": "np4_191_cd_dam_shadow_prices",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "ruc-binding-constraints-hourly-daily-weekly",
+     "title": "RUC binding constraints — hourly / daily / weekly",
+     "category": "Congestion & transmission",
+     "note": null,
+     "status": "partial",
+     "fill": 0.0446,
+     "last": "2026-11-23",
+     "tables": [
+      "np5_753_cd_weekly_ruc_active_and_binding_transmissi",
+      "np5_754_cd_daily_ruc_active_and_binding_transmissio",
+      "np5_755_cd_hourly_ruc_active_and_binding_transmissi"
+     ],
+     "sources": [
+      {
+       "stem": "np5_753",
+       "table": "np5_753_cd_weekly_ruc_active_and_binding_transmissi",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per WRUC Run",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np5_754",
+       "table": "np5_754_cd_daily_ruc_active_and_binding_transmissio",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-24",
+       "freq": "Event - Per DRUC Run",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np5_755",
+       "table": "np5_755_cd_hourly_ruc_active_and_binding_transmissi",
+       "date_col": "deliverydate",
+       "status": "partial",
+       "fill": 0.0446,
+       "last": "2026-11-23",
+       "freq": "Event - Per HRUC Run",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "ptp-obligation-results-by-settlement-point",
+     "title": "PTP obligation results by settlement point",
+     "category": "Congestion & transmission",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_194_cd_dam_ptp_obligation_results_by_settlement"
+     ],
+     "sources": [
+      {
+       "stem": "np4_194",
+       "table": "np4_194_cd_dam_ptp_obligation_results_by_settlement",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "day-ahead-ptp-option-prices",
+     "title": "Day-ahead PTP option prices",
+     "category": "Congestion & transmission",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np7_464_cd_day_ahead_point_to_point_option_price_re"
+     ],
+     "sources": [
+      {
+       "stem": "np7_464",
+       "table": "np7_464_cd_day_ahead_point_to_point_option_price_re",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "sced-binding-constraints-and-rents",
+     "title": "SCED binding constraints and rents",
+     "category": "Congestion & transmission",
+     "note": "built — Stats Illustrator",
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_86_cd_sced_shadow_prices_and_binding_transmiss"
+     ],
+     "sources": [
+      {
+       "stem": "np6_86",
+       "table": "np6_86_cd_sced_shadow_prices_and_binding_transmiss",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-24",
+       "freq": "Chron - Hourly,when needed",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Capacity, outages & adequacy",
+   "topics": [
+    {
+     "id": "short-term-system-adequacy-capacity-against-reserve-by-zone",
+     "title": "Short-term system adequacy — capacity against reserve by zone",
+     "category": "Capacity, outages & adequacy",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np3_763_cd_short_term_system_adequacy_report"
+     ],
+     "sources": [
+      {
+       "stem": "np3_763",
+       "table": "np3_763_cd_short_term_system_adequacy_report",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "planned-outage-capacity-forward-curve",
+     "title": "Planned outage capacity, forward curve",
+     "category": "Capacity, outages & adequacy",
+     "note": null,
+     "status": "stale",
+     "fill": 0.0417,
+     "last": "2026-11-23",
+     "tables": [
+      "np3_161_cd_available_resource_planned_outage_capaci",
+      "np3_162_cd_available_resource_planned_outage_capaci",
+      "np3_233_cd_hourly_resource_outage_capacity"
+     ],
+     "sources": [
+      {
+       "stem": "np3_161",
+       "table": "np3_161_cd_available_resource_planned_outage_capaci",
+       "date_col": null,
+       "status": "stale",
+       "fill": null,
+       "last": null,
+       "freq": "Chron - Twice each business day",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np3_162",
+       "table": "np3_162_cd_available_resource_planned_outage_capaci",
+       "date_col": null,
+       "status": "stale",
+       "fill": null,
+       "last": null,
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      },
+      {
+       "stem": "np3_233",
+       "table": "np3_233_cd_hourly_resource_outage_capacity",
+       "date_col": "date",
+       "status": "partial",
+       "fill": 0.0417,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "ruc-online-in-sced-offline-in-cop-commitments",
+     "title": "RUC online-in-SCED / offline-in-COP commitments",
+     "category": "Capacity, outages & adequacy",
+     "note": null,
+     "status": "partial",
+     "fill": 0.0417,
+     "last": "2026-11-23",
+     "tables": [
+      "np3_764_cd_hourly_ruc_online_in_sced_offline_in_cop"
+     ],
+     "sources": [
+      {
+       "stem": "np3_764",
+       "table": "np3_764_cd_hourly_ruc_online_in_sced_offline_in_cop",
+       "date_col": "deliverydate",
+       "status": "partial",
+       "fill": 0.0417,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "rmr-services-deployed",
+     "title": "RMR services deployed",
+     "category": "Capacity, outages & adequacy",
+     "note": null,
+     "status": "partial",
+     "fill": 0.0417,
+     "last": "2026-11-24",
+     "tables": [
+      "np5_108_cd_hourly_rmr_services_deployed"
+     ],
+     "sources": [
+      {
+       "stem": "np5_108",
+       "table": "np5_108_cd_hourly_rmr_services_deployed",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.0417,
+       "last": "2026-11-24",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "emergency-pricing-programme-cumulative-hours",
+     "title": "Emergency pricing programme cumulative hours",
+     "category": "Capacity, outages & adequacy",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1819,
+     "last": "2026-11-24",
+     "tables": [
+      "np4_412_cd_emergency_pricing_program_cumulative_hou"
+     ],
+     "sources": [
+      {
+       "stem": "np4_412",
+       "table": "np4_412_cd_emergency_pricing_program_cumulative_hou",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1819,
+       "last": "2026-11-24",
+       "freq": "Chron - 15 Minutes",
+       "expect": 96,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "hdl-ldl-headroom-the-dispatchable-range",
+     "title": "HDL / LDL headroom — the dispatchable range",
+     "category": "Capacity, outages & adequacy",
+     "note": null,
+     "status": "partial",
+     "fill": 0.1056,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_915_cd_summary_report_of_hdl_and_ldl"
+     ],
+     "sources": [
+      {
+       "stem": "np6_915",
+       "table": "np6_915_cd_summary_report_of_hdl_and_ldl",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.1056,
+       "last": "2026-11-24",
+       "freq": "Event - Per SCED Run",
+       "expect": 288,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "peaker-net-margin-trend",
+     "title": "Peaker net margin trend",
+     "category": "Capacity, outages & adequacy",
+     "note": "annual metric, sparse by nature",
+     "status": "stale",
+     "fill": null,
+     "last": null,
+     "tables": [
+      "np4_790_cd_peaker_net_margin"
+     ],
+     "sources": [
+      {
+       "stem": "np4_790",
+       "table": "np4_790_cd_peaker_net_margin",
+       "date_col": null,
+       "status": "stale",
+       "fill": null,
+       "last": null,
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "state-estimator-load-total-ercot",
+     "title": "State-estimator load, total ERCOT",
+     "category": "Capacity, outages & adequacy",
+     "note": null,
+     "status": "partial",
+     "fill": 0.0417,
+     "last": "2026-11-24",
+     "tables": [
+      "np6_625_cd_state_estimator_load_report_total_ercot"
+     ],
+     "sources": [
+      {
+       "stem": "np6_625",
+       "table": "np6_625_cd_state_estimator_load_report_total_ercot",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 0.0417,
+       "last": "2026-11-24",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Energy volumes & market activity",
+   "topics": [
+    {
+     "id": "dam-energy-purchased-against-sold-net-position",
+     "title": "DAM energy purchased against sold, net position",
+     "category": "Energy volumes & market activity",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_192_cd_dam_total_energy_purchased",
+      "np4_193_cd_dam_total_energy_sold"
+     ],
+     "sources": [
+      {
+       "stem": "np4_192",
+       "table": "np4_192_cd_dam_total_energy_purchased",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np4_193",
+       "table": "np4_193_cd_dam_total_energy_sold",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "dam-cleared-volume-against-load-forecast",
+     "title": "DAM cleared volume against load forecast",
+     "category": "Energy volumes & market activity",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_192_cd_dam_total_energy_purchased",
+      "gen_55_cd_hourly_real_time_load_vs_actual_report"
+     ],
+     "sources": [
+      {
+       "stem": "np4_192",
+       "table": "np4_192_cd_dam_total_energy_purchased",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "gen_55",
+       "table": "gen_55_cd_hourly_real_time_load_vs_actual_report",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Hourly",
+       "expect": 24,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "de-energized-settlement-points-over-time",
+     "title": "De-energized settlement points over time",
+     "category": "Energy volumes & market activity",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_200_cd_dam_de_energized_settlement_points_in_ba"
+     ],
+     "sources": [
+      {
+       "stem": "np4_200",
+       "table": "np4_200_cd_dam_de_energized_settlement_points_in_ba",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "system-wide-offer-caps-day-ahead-against-real-time",
+     "title": "System-wide offer caps, day-ahead against real-time",
+     "category": "Energy volumes & market activity",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-24",
+     "tables": [
+      "np4_791_cd_day_ahead_and_real_time_system_wide_offe"
+     ],
+     "sources": [
+      {
+       "stem": "np4_791",
+       "table": "np4_791_cd_day_ahead_and_real_time_system_wide_offe",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-24",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "weather-assumptions-behind-the-forecasts",
+     "title": "Weather assumptions behind the forecasts",
+     "category": "Energy volumes & market activity",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-23",
+     "tables": [
+      "np4_722_cd_weather_assumptions"
+     ],
+     "sources": [
+      {
+       "stem": "np4_722",
+       "table": "np4_722_cd_weather_assumptions",
+       "date_col": "deliverydate",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-23",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Market structure & reference",
+   "topics": [
+    {
+     "id": "electrical-bus-mapping-for-heuristic-pricing",
+     "title": "Electrical bus mapping for heuristic pricing",
+     "category": "Market structure & reference",
+     "note": "reference layer, not a chart on its own",
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-24",
+     "tables": [
+      "np4_231_cd_electrical_bus_mapping_for_heuristic_pri"
+     ],
+     "sources": [
+      {
+       "stem": "np4_231",
+       "table": "np4_231_cd_electrical_bus_mapping_for_heuristic_pri",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-24",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "electrically-similar-settlement-points",
+     "title": "Electrically similar settlement points",
+     "category": "Market structure & reference",
+     "note": "reference layer",
+     "status": "stale",
+     "fill": null,
+     "last": null,
+     "tables": [
+      "np4_158_sg_dam_electrically_similar_settlement_poin"
+     ],
+     "sources": [
+      {
+       "stem": "np4_158",
+       "table": "np4_158_sg_dam_electrically_similar_settlement_poin",
+       "date_col": null,
+       "status": "stale",
+       "fill": null,
+       "last": null,
+       "freq": "Event - Per DAM Run",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Market conduct & disclosure (60-day lag)",
+   "topics": [
+    {
+     "id": "highest-priced-offers-selected-in-dam-sced",
+     "title": "Highest-priced offers selected in DAM / SCED",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-21",
+     "tables": [
+      "np3_914_ex_3_day_sced_highest_price_as_offer_select",
+      "np3_915_ex_3_day_dam_highest_price_as_offer_selecte",
+      "np3_916_ex_3_day_highest_price_offered_in_sced"
+     ],
+     "sources": [
+      {
+       "stem": "np3_914",
+       "table": "np3_914_ex_3_day_sced_highest_price_as_offer_select",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-21",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np3_915",
+       "table": "np3_915_ex_3_day_dam_highest_price_as_offer_selecte",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-24",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np3_916",
+       "table": "np3_916_ex_3_day_highest_price_offered_in_sced",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-21",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "two-day-sced-dam-energy-curves-bid-stack-shape",
+     "title": "Two-day SCED / DAM energy curves — bid-stack shape",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-22",
+     "tables": [
+      "np3_907_ex_2_day_dam_energy_curves",
+      "np3_908_er_2_day_sced_energy_curves"
+     ],
+     "sources": [
+      {
+       "stem": "np3_907",
+       "table": "np3_907_ex_2_day_dam_energy_curves",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-22",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np3_908",
+       "table": "np3_908_er_2_day_sced_energy_curves",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-22",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "two-day-as-disclosure",
+     "title": "Two-day AS disclosure",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "partial",
+     "fill": 1.0,
+     "last": "2026-11-22",
+     "tables": [
+      "np3_906_ex_2day_agg_sced_as_offers_ecrss",
+      "np3_911_er_2d_agg_dam_as_offers_regup"
+     ],
+     "sources": [
+      {
+       "stem": "np3_906",
+       "table": "np3_906_ex_2day_agg_sced_as_offers_ecrss",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-22",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 9
+      },
+      {
+       "stem": "np3_911",
+       "table": "np3_911_er_2d_agg_dam_as_offers_regup",
+       "date_col": "content_date",
+       "status": "partial",
+       "fill": 1.0,
+       "last": "2026-11-22",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 26
+      }
+     ]
+    },
+    {
+     "id": "seven-day-event-trigger-postings",
+     "title": "Seven-day event-trigger postings",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-17",
+     "tables": [
+      "np3_987_ex_7_day_event_trigger_posting"
+     ],
+     "sources": [
+      {
+       "stem": "np3_987",
+       "table": "np3_987_ex_7_day_event_trigger_posting",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-17",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "two-day-dam-bids-and-offers",
+     "title": "Two-day DAM bids and offers",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-22",
+     "tables": [
+      "np3_909_er_2_day_dam_bids_and_offers_reports"
+     ],
+     "sources": [
+      {
+       "stem": "np3_909",
+       "table": "np3_909_er_2_day_dam_bids_and_offers_reports",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-22",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "two-day-real-time-generation-and-load",
+     "title": "Two-day real-time generation and load",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-22",
+     "tables": [
+      "np3_910_er_2_day_real_time_gen_and_load_data_report"
+     ],
+     "sources": [
+      {
+       "stem": "np3_910",
+       "table": "np3_910_er_2_day_real_time_gen_and_load_data_report",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-22",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "sixty-day-cop-snapshots-and-updates",
+     "title": "Sixty-day COP snapshots and updates",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "stale",
+     "fill": 0.0,
+     "last": "2026-09-24",
+     "tables": [
+      "np1_301_60_day_cop_adjustment_period_snapshot",
+      "np3_991_ex_60_day_cop_all_updates"
+     ],
+     "sources": [
+      {
+       "stem": "np1_301",
+       "table": "np1_301_60_day_cop_adjustment_period_snapshot",
+       "date_col": "content_date",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2026-09-25",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np3_991",
+       "table": "np3_991_ex_60_day_cop_all_updates",
+       "date_col": "content_date",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2026-09-24",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "sixty-day-sced-dam-disclosures",
+     "title": "Sixty-day SCED / DAM disclosures",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "stale",
+     "fill": 0.0,
+     "last": "2026-09-24",
+     "tables": [
+      "np3_965_er_60_day_sced_disclosure_reports",
+      "np3_966_er_60_day_dam_disclosure_reports"
+     ],
+     "sources": [
+      {
+       "stem": "np3_965",
+       "table": "np3_965_er_60_day_sced_disclosure_reports",
+       "date_col": "content_date",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2026-09-24",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      },
+      {
+       "stem": "np3_966",
+       "table": "np3_966_er_60_day_dam_disclosure_reports",
+       "date_col": "content_date",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2026-09-24",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "highest-priced-bids-selected-or-dispatched",
+     "title": "Highest-priced bids selected or dispatched",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "ready",
+     "fill": 1.0,
+     "last": "2026-11-21",
+     "tables": [
+      "np3_257_ex_3_day_highest_price_bids_selected_or_dis"
+     ],
+     "sources": [
+      {
+       "stem": "np3_257",
+       "table": "np3_257_ex_3_day_highest_price_bids_selected_or_dis",
+       "date_col": "content_date",
+       "status": "ready",
+       "fill": 1.0,
+       "last": "2026-11-21",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "as-obligations",
+     "title": "AS obligations",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "stale",
+     "fill": 0.0,
+     "last": "2026-05-27",
+     "tables": [
+      "np1_302_ancillary_service_obligations_report"
+     ],
+     "sources": [
+      {
+       "stem": "np1_302",
+       "table": "np1_302_ancillary_service_obligations_report",
+       "date_col": "content_date",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2026-05-27",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    },
+    {
+     "id": "sasm-disclosures",
+     "title": "SASM disclosures",
+     "category": "Market conduct & disclosure (60-day lag)",
+     "note": null,
+     "status": "stale",
+     "fill": 0.0,
+     "last": "2025-11-27",
+     "tables": [
+      "np3_990_ex_60_day_sasm_disclosure_reports"
+     ],
+     "sources": [
+      {
+       "stem": "np3_990",
+       "table": "np3_990_ex_60_day_sasm_disclosure_reports",
+       "date_col": "content_date",
+       "status": "stale",
+       "fill": 0.0,
+       "last": "2025-11-27",
+       "freq": "Chron - Daily",
+       "expect": 1,
+       "members": 1
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

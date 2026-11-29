@@ -473,7 +473,6 @@ function MeetingTimelinesCard() {
         .mtl-name a:hover { color:var(--accent); border-bottom-color:var(--accent); }
         .mtl-row.is-past .mtl-name a { color:var(--ink-2); }
         .mtl-row.is-past .mtl-name a:hover { color:var(--accent); border-bottom-color:var(--accent); }
-        .mtl-docs { font-family:var(--mono); font-size:9px; color:var(--muted); margin-top:2px; }
 
         .mtl-today { position:relative; padding:7px 0; text-align:center; }
         .mtl-today::before { content:""; position:absolute; left:0; right:0; top:50%; border-top:1px dashed var(--accent); opacity:.5; }
@@ -507,9 +506,6 @@ function MeetingTimelinesCard() {
                     {m.name}
                   </a>
                 </div>
-                {m.doc_count > 0 && (
-                  <div className="mtl-docs">{m.doc_count} doc{m.doc_count === 1 ? "" : "s"} on file</div>
-                )}
               </div>
             </div>
           </React.Fragment>
@@ -734,7 +730,145 @@ function MeetingDocProfileCard({ doc }) {
   );
 }
 
-function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, context }) {
+// ── Available Charting Topics (Stats Illustrator only) ──────────────────────
+// The list is NOT written here. It comes from html/api/chart_topics.json, which
+// Database Codes/gen_chart_topics.py writes in the same run that produces
+// "Design Documents/Chart Topics.md" — one editorial source, measured weekly.
+// Two hand-kept copies of ~70 topics would diverge inside a week.
+//
+// A topic's status is a measurement, not a label: STALE means nothing arrived
+// in the window. Those stay listed and disabled rather than filtered out — a
+// topic greying over is how a broken ingest path gets noticed, and hiding it is
+// how it stays broken.
+const CHART_TOPICS_URL = "/Power.Talks/html/api/chart_topics.json";
+
+const CT_DOT = { ready: "var(--ok)", partial: "var(--warn)",
+                 stale: "var(--muted)", missing: "var(--muted)" };
+
+function ChartTopicsCard({ onPick }) {
+  const [cat, setCat] = React.useState(null);
+  const [state, setState] = React.useState("loading");
+  const [err, setErr] = React.useState("");
+  const [q, setQ] = React.useState("");
+  const [open, setOpen] = React.useState({});
+
+  React.useEffect(() => {
+    let live = true;
+    fetch(CHART_TOPICS_URL, { cache: "no-store" })
+      .then(r => r.ok ? r.json() : Promise.reject("HTTP " + r.status))
+      .then(j => {
+        if (!live) return;
+        setCat(j); setState("ready");
+        const first = (j.categories || [])[0];
+        if (first) setOpen({ [first.name]: true });
+      })
+      .catch(e => { if (live) { setErr(String(e)); setState("error"); } });
+    return () => { live = false; };
+  }, []);
+
+  const CSS = `
+    .pt-ct-hd { font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 2px; }
+    .pt-ct-prov { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-bottom: 10px; }
+    .pt-ct-find { width: 100%; font-family: inherit; font-size: 12px; color: var(--ink);
+      background: var(--bg); border: 1px solid var(--rule); border-radius: 8px;
+      padding: 6px 9px; margin-bottom: 10px; }
+    .pt-ct-cat { width: 100%; display: flex; align-items: center; gap: 7px; cursor: pointer;
+      background: none; border: 0; border-top: 1px solid var(--rule); padding: 8px 2px;
+      font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em;
+      text-transform: uppercase; color: var(--ink-2); text-align: left; }
+    .pt-ct-cat:hover { color: var(--ink); }
+    .pt-ct-n { margin-left: auto; font-size: 10px; color: var(--muted);
+      background: var(--bg-2); border-radius: 999px; padding: 1px 7px; }
+    .pt-ct-chev { color: var(--muted); font-size: 9px; width: 9px; }
+    .pt-ct-topic { width: 100%; text-align: left; cursor: pointer; display: block;
+      background: var(--bg); border: 1px solid var(--rule); border-radius: 9px;
+      padding: 8px 10px; margin: 0 0 6px; }
+    .pt-ct-topic:hover { border-color: var(--accent-2); background: var(--accent-soft); }
+    .pt-ct-topic[disabled] { cursor: default; opacity: .55; }
+    .pt-ct-topic[disabled]:hover { border-color: var(--rule); background: var(--bg); }
+    .pt-ct-t { font-size: 12.5px; color: var(--ink); line-height: 1.35; }
+    .pt-ct-m { display: flex; align-items: center; gap: 6px; margin-top: 4px;
+      font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
+    .pt-ct-sw { width: 7px; height: 7px; border-radius: 999px; flex: 0 0 auto; }
+    .pt-ct-note { font-size: 10.5px; color: var(--muted); margin-top: 3px; font-style: italic; }
+    .pt-ct-none { font-size: 12px; color: var(--muted); padding: 14px 2px; }
+  `;
+
+  if (state === "loading") return <div className="pt-ct-none">Loading charting topics…</div>;
+  if (state === "error") {
+    return (
+      <div>
+        <style>{CSS}</style>
+        <div className="pt-ct-hd">Available Charting Topics</div>
+        <div className="pt-ct-none">
+          The catalogue isn't built yet ({err}).<br />
+          Run <code>py -3 "Database Codes/gen_chart_topics.py"</code> — it writes both the
+          document and this list.
+        </div>
+      </div>
+    );
+  }
+
+  const needle = q.trim().toLowerCase();
+  const match = t => !needle
+    || t.title.toLowerCase().indexOf(needle) >= 0
+    || (t.category || "").toLowerCase().indexOf(needle) >= 0
+    || (t.tables || []).join(" ").toLowerCase().indexOf(needle) >= 0;
+
+  const cats = (cat.categories || [])
+    .map(c => ({ ...c, topics: c.topics.filter(match) }))
+    .filter(c => c.topics.length);
+  const when = String(cat.generated_at || "").slice(0, 10);
+
+  return (
+    <div>
+      <style>{CSS}</style>
+      <div className="pt-ct-hd">Available Charting Topics</div>
+      <div className="pt-ct-prov">
+        {cat.topic_count} topics · measured {when} over {cat.window_days} days
+      </div>
+      <input className="pt-ct-find" type="text" value={q} placeholder="Filter topics, categories, tables…"
+             onChange={e => setQ(e.target.value)} />
+
+      {!cats.length && <div className="pt-ct-none">Nothing matches "{q}".</div>}
+
+      {cats.map(c => {
+        const isOpen = needle ? true : Boolean(open[c.name]);
+        return (
+          <div key={c.name}>
+            <button className="pt-ct-cat" onClick={() => setOpen(p => ({ ...p, [c.name]: !p[c.name] }))}>
+              <span className="pt-ct-chev">{isOpen ? "▾" : "▸"}</span>
+              {c.name}
+              <span className="pt-ct-n">{c.topics.length}</span>
+            </button>
+            {isOpen && c.topics.map(t => {
+              const dead = t.status === "stale" || t.status === "missing";
+              const pct = t.fill == null ? null : Math.round(t.fill * 100);
+              return (
+                <button key={t.id} className="pt-ct-topic" disabled={dead}
+                        title={dead
+                          ? "No rows in the last " + cat.window_days + " days — this report is dormant or its ingest is broken"
+                          : "Open chart options"}
+                        onClick={() => { if (!dead && onPick) onPick(t); }}>
+                  <div className="pt-ct-t">{t.title}</div>
+                  <div className="pt-ct-m">
+                    <span className="pt-ct-sw" style={{ background: CT_DOT[t.status] || "var(--muted)" }} />
+                    {(t.sources || []).map(x => x.stem).join(", ")}
+                    {t.status === "partial" && pct != null ? " · thin, " + pct + "% of intervals" : ""}
+                    {dead ? " · no recent rows" : ""}
+                  </div>
+                  {t.note && <div className="pt-ct-note">{t.note}</div>}
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, onChartTopic, context }) {
   const { SUGGESTED_RUNS, ARTIFACTS } = window.DATA;
   const [tab, setTab] = React.useState("runs"); // runs | artifacts | profile
 
@@ -779,12 +913,16 @@ function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, context }) {
     if (hasIssue) setTab("runs");
   }, [ctx.nprr, ctx.copmgrr, ctx.pgrr, ctx.scr, ctx.nogrr, ctx.rmgrr]);
 
-  // ERCOT home and Stats Illustrator have no "For the talk" tab — force
-  // Artifacts. The Meeting Tracks tree landing has no "For the talk" either; it
-  // opens on its own "Meeting Timeline" tab. A group/item opens to "For the talk".
+  // ERCOT home and Stats Illustrator have no "For the talk" tab. Stats
+  // Illustrator opens on its own "Charting Topics" tab — the catalogue is what
+  // the page is for, and the dashboard beside it already stands on its own;
+  // ERCOT home and the Gallery landing fall back to Artifacts. The Meeting
+  // Tracks tree landing has no "For the talk" either; it opens on its own
+  // "Meeting Timeline" tab. A group/item opens to "For the talk".
   React.useEffect(() => {
     if (onMeetingTree) setTab("timeline");
-    else if (isErcotHome || isStatsHome || isGalleryLanding) setTab("artifacts");
+    else if (isStatsHome) setTab("topics");
+    else if (isErcotHome || isGalleryLanding) setTab("artifacts");
   }, [isErcotHome, onMeetingTree, isStatsHome, isGalleryLanding]);
 
   // Opening a Gallery chart brings its source record to the front.
@@ -796,7 +934,8 @@ function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, context }) {
   // it (to a group, or another section) must not strand the panel on an empty tab.
   React.useEffect(() => {
     if (tab === "timeline" && !onMeetingTree) setTab("artifacts");
-  }, [tab, onMeetingTree]);
+    if (tab === "topics" && !isStatsHome) setTab("artifacts");
+  }, [tab, onMeetingTree, isStatsHome]);
 
   React.useEffect(() => {
     if (isMeetingGroup) setTab("runs");
@@ -957,6 +1096,12 @@ function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, context }) {
             onClick={() => setTab("timeline")}
           >Meeting Timeline</button>
         )}
+        {isStatsHome && (
+          <button
+            className={`pt-right-tab ${tab === "topics" ? "is-on" : ""}`}
+            onClick={() => setTab("topics")}
+          >Charting Topics</button>
+        )}
         <button
           className={`pt-right-tab ${tab === "artifacts" ? "is-on" : ""}`}
           onClick={() => setTab("artifacts")}
@@ -1002,6 +1147,15 @@ function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, context }) {
                   </div>
                 ))}
               </>
+        )}
+
+        {/* Stats Illustrator: the chart-topic catalogue. Clicking a topic
+            hands it up to the content window, which owns the options popup
+            and the generated chart — the panel never fetches chart data. */}
+        {tab === "topics" && isStatsHome && (
+          <ChartTopicsCard onPick={t => {
+            if (onChartTopic) onChartTopic({ topic: t, at: Date.now() });
+          }} />
         )}
 
         {tab === "artifacts" && (
