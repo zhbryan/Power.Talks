@@ -314,7 +314,14 @@ def build_source_documents(cat, issue_id, folder, ai=False, profile=None, prev=N
         (f for f in os.listdir(folder)
          if os.path.isfile(os.path.join(folder, f))
          and f.lower().endswith(DOC_EXTS)
-         and not f.lower().endswith((".zip", ".tmp"))),
+         and not f.lower().endswith((".zip", ".tmp"))
+         # `~$name.doc` is a Word owner/lock file, not a submission: a few bytes
+         # of binary that Word leaves behind. They cannot be summarized, they
+         # sort to the front of the walk, and three of them were the first three
+         # documents this step reached -- so on any night the subscription window
+         # was already spent, their three quota errors tripped
+         # STOP_AFTER_CONSEC_FAILS and the step quit having done nothing.
+         and not f.startswith("~$")),
         key=seq_key,
     )
     docs = []
@@ -356,6 +363,70 @@ def build_source_documents(cat, issue_id, folder, ai=False, profile=None, prev=N
     return docs
 
 
+def _profile_path(issue_id, folder):
+    return os.path.join(folder, "Quick runs", f"{issue_id} Profile.json")
+
+
+def build_worklist(cat_only, issue_targets, ai):
+    """Every (cat, issue_id, folder) worth opening this run, ordered so the
+    night's budget lands on the biggest gaps and every category gets a turn.
+
+    Returns (work, skipped). `skipped` counts issues with no profile, and -- in
+    --ai mode -- issues whose every document already has its AI text.
+    """
+    by_cat, skipped = {}, 0
+    force = "--force" in sys.argv
+    for cat in sorted(os.listdir(ROOT)):
+        if cat_only and cat.upper() not in cat_only:
+            continue
+        cdir = os.path.join(ROOT, cat)
+        if not os.path.isdir(cdir):
+            continue
+        for issue_id in sorted(os.listdir(cdir)):
+            if issue_targets and issue_id.upper() not in issue_targets:
+                continue
+            folder = os.path.join(cdir, issue_id)
+            if not os.path.isdir(folder):
+                continue
+            profile = _profile_path(issue_id, folder)
+            if not os.path.exists(profile):
+                skipped += 1
+                continue
+            blanks = 0
+            if ai and not force:
+                # Resume is per DOCUMENT (see build_source_documents): an issue is
+                # skipped only when every document already has its AI text. The
+                # old per-issue test skipped the whole issue if ANY document had
+                # any of three fields -- and `justification` is backfilled from
+                # the profile, so it skipped 1,235 of 1,713 issues that had no AI
+                # text at all.
+                try:
+                    with open(profile, encoding="utf-8") as fh:
+                        sd = json.load(fh).get("source_documents") or []
+                except Exception:
+                    sd = []
+                blanks = sum(1 for e in sd if isinstance(e, dict)
+                             and not (e.get("detailed_background") or "").strip())
+                if sd and not blanks:
+                    skipped += 1
+                    continue
+            by_cat.setdefault(cat, []).append((blanks, cat, issue_id, folder))
+
+    for q in by_cat.values():
+        q.sort(key=lambda t: (-t[0], t[2]))     # biggest gap first
+    # Round-robin across categories. Walking them alphabetically meant NPRR
+    # (1,211 issues, 3,361 blanks) always came first and the run ended inside it:
+    # PGRR, RMGRR and SCR -- 259 issues holding 2,351 blanks -- were not visited
+    # on any night of the week this was measured, and would not have been for
+    # another ~42 nights at 80 calls/night.
+    work, queues = [], [by_cat[c] for c in sorted(by_cat)]
+    while queues:
+        for q in queues:
+            work.append(q.pop(0))
+        queues = [q for q in queues if q]
+    return [(c, i, f) for _, c, i, f in work], skipped
+
+
 def main():
     # `--budget N` takes a value, so N must not also be read as a positional
     # category/issue filter -- drop it by position, not by looking like a flag.
@@ -371,73 +442,72 @@ def main():
     # issues; bare category names (e.g. NPRR) limit to a category.
     issue_targets = {a.upper() for a in args if re.match(r"^[A-Za-z]+\d+$", a)}
     cat_only = {a.upper() for a in args if not re.match(r"^[A-Za-z]+\d+$", a)}
-    updated = skipped = unchanged = 0
+    work, skipped = build_worklist(cat_only, issue_targets, ai)
+    if ai:
+        print(f"  {len(work)} issue(s) with documents still missing AI text, "
+              f"{skipped} complete or without a profile.")
+    updated = unchanged = 0
+    unreached = 0
     try:
-        for cat in sorted(os.listdir(ROOT)):
-            if cat_only and cat.upper() not in cat_only:
-                continue
-            cdir = os.path.join(ROOT, cat)
-            if not os.path.isdir(cdir):
-                continue
-            for issue_id in sorted(os.listdir(cdir)):
-                if issue_targets and issue_id.upper() not in issue_targets:
-                    continue
-                folder = os.path.join(cdir, issue_id)
-                if not os.path.isdir(folder):
-                    continue
-                profile = os.path.join(folder, "Quick runs", f"{issue_id} Profile.json")
-                if not os.path.exists(profile):
-                    skipped += 1
-                    continue
-                try:
-                    with open(profile, encoding="utf-8") as fh:
-                        data = json.load(fh)
-                    # Resume is per DOCUMENT now (see build_source_documents): an
-                    # issue is skipped only when every document already has its AI
-                    # text. The old per-issue test skipped the whole issue if ANY
-                    # document had any of three fields -- and `justification` is
-                    # backfilled from the profile, so it skipped 1,235 of 1,713
-                    # issues that had no AI text at all.
-                    prev_sd = data.get("source_documents") or []
-                    if ai and "--force" not in sys.argv and prev_sd:
-                        if all((e.get("detailed_background") or "").strip()
-                               for e in prev_sd):
-                            skipped += 1
-                            continue
-                    if ai:
-                        print(f"  {issue_id} …")
-                    new_sd = build_source_documents(
-                        cat, issue_id, folder, ai=ai, profile=data, prev=prev_sd)
-                    # Never rewrite an unchanged file. This step used to write all
-                    # 1,714 profiles every night, which pushed every Profile.json
-                    # mtime past its Summary.json; the summarizers then saw every
-                    # issue as stale and re-summarized the lot the next night --
-                    # ~1,000 needless subscription calls that drained the 5-hour
-                    # window hours before the paced backfill got to run.
-                    if new_sd == prev_sd:
-                        unchanged += 1
-                        continue
-                    data["source_documents"] = new_sd
-                    with open(profile, "w", encoding="utf-8") as fh:
-                        json.dump(data, fh, indent=2, ensure_ascii=False)
-                    updated += 1
-                    if not ai and updated % 200 == 0:
-                        print(f"  ... {updated} profiles updated")
-                except Exception as e:
-                    print(f"  ERROR {cat}/{issue_id}: {e}")
-                if _run_state["stop"]:
-                    print(f"  [stop] budget spent or backend unavailable after "
-                          f"{_ai_usage['calls']} call(s); remaining documents keep "
-                          f"their blanks and are picked up by the next run.")
-                    break
+        for n, (cat, issue_id, folder) in enumerate(work):
+            # The stop check belongs at the TOP of the loop. It used to sit after
+            # the body, where both `continue`s (skipped / unchanged) jumped past
+            # it -- so on a stalled night nothing was updated, the check was never
+            # reached, the [stop] line never printed, and the *outer* category
+            # break fired silently. The step then reported OK having made zero
+            # calls, three nights out of four.
             if _run_state["stop"]:
+                unreached = len(work) - n
+                print(f"  [stop] after {_ai_usage['calls']} call(s) and "
+                      f"{_ai_usage.get('fails', 0)} failure(s); {unreached} issue(s) "
+                      f"not reached — their blanks are picked up by the next run.")
                 break
+            profile = _profile_path(issue_id, folder)
+            try:
+                with open(profile, encoding="utf-8") as fh:
+                    data = json.load(fh)
+                prev_sd = data.get("source_documents") or []
+                if ai:
+                    print(f"  {issue_id} …")
+                new_sd = build_source_documents(
+                    cat, issue_id, folder, ai=ai, profile=data, prev=prev_sd)
+                # Never rewrite an unchanged file. This step used to write all
+                # 1,714 profiles every night, which pushed every Profile.json
+                # mtime past its Summary.json; the summarizers then saw every
+                # issue as stale and re-summarized the lot the next night --
+                # ~1,000 needless subscription calls that drained the 5-hour
+                # window hours before the paced backfill got to run.
+                if new_sd == prev_sd:
+                    unchanged += 1
+                    continue
+                data["source_documents"] = new_sd
+                with open(profile, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh, indent=2, ensure_ascii=False)
+                updated += 1
+                if not ai and updated % 200 == 0:
+                    print(f"  ... {updated} profiles updated")
+            except Exception as e:
+                print(f"  ERROR {cat}/{issue_id}: {e}")
     finally:
         _quit_word()
     print(f"\nDone. profiles updated={updated}, unchanged={unchanged}, skipped={skipped} (no profile, or every document already filled)")
-    if _ai_usage["calls"]:
-        print(f"AI: {_ai_usage['calls']} calls, in={_ai_usage['in']} out={_ai_usage['out']} tokens ({AI_MODEL})")
+    if ai or _ai_usage["calls"]:
+        print(f"AI: {_ai_usage['calls']} call(s), {_ai_usage.get('fails', 0)} failure(s), "
+              f"in={_ai_usage['in']} out={_ai_usage['out']} tokens ({AI_MODEL})")
+    # Say what kind of night this was. run_routine maps 3 -> BUDGET and any other
+    # non-zero -> FAIL, so spending the allowance now reads differently from
+    # doing nothing because the subscription window was already gone. Returning 0
+    # for both is what let three empty nights pass as OK.
+    # `unreached` catches a stop with issues still queued; `stop` on its own
+    # catches a stop that landed inside the last issue of the list, which still
+    # leaves that issue's remaining documents blank.
+    if ai and (unreached or _run_state["stop"]):
+        spent = _run_state["left"] is not None and _run_state["left"] <= 0
+        if spent and _ai_usage["calls"]:
+            return 3                      # did its budget, work remains
+        return 4                          # stopped on failures: nothing earned
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
