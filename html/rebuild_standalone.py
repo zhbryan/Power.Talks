@@ -12,7 +12,13 @@ STANDALONE = Path(__file__).parent / "Power.Talks home page.html"
 SRC_DIR    = Path(__file__).parent / "src"
 
 def compress(text: str) -> str:
-    return base64.b64encode(gzip.compress(text.encode("utf-8"), compresslevel=9)).decode()
+    # A zeroed gzip timestamp is what makes this reproducible. gzip stamps the
+    # current time into its header by default, so recompressing byte-identical
+    # sources produced a different blob on every run -- the standalone page (and
+    # its .bak) showed a one-line diff every night whether or not any .jsx had
+    # actually changed.
+    return base64.b64encode(
+        gzip.compress(text.encode("utf-8"), compresslevel=9, mtime=0)).decode()
 
 def patch():
     html = STANDALONE.read_text(encoding="utf-8")
@@ -70,6 +76,15 @@ def patch():
 
     new_manifest_json = json.dumps(manifest, separators=(",", ":"))
     new_html = html[:manifest_match.start(2)] + new_manifest_json + html[manifest_match.end(2):]
+
+    # Never rewrite an unchanged page. With a reproducible gzip above, an
+    # unchanged set of sources yields byte-identical HTML, so the common nightly
+    # case is a no-op -- and a no-op should not touch the file, rotate the .bak,
+    # or move the mtime.
+    if new_html == html:
+        print(f"No change to {STANDALONE.name} - manifest already current; "
+              f"left untouched.")
+        return
 
     shutil.copy(STANDALONE, str(STANDALONE) + ".bak")
     STANDALONE.write_text(new_html, encoding="utf-8")

@@ -33,3 +33,8 @@ Documents Database/
 
 # chart_builder.php column-profile cache (regenerates on demand, 24h TTL)
 html/api/cache/
+
+# Rotating backup of the standalone page, written by html/rebuild_standalone.py
+# on every change. It is the previous revision of a tracked file, so git history
+# already holds it -- tracking it only doubled the nightly diff noise.
+html/Power.Talks home page.html.bak
