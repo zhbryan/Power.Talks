@@ -423,25 +423,31 @@ def run(logf):
     parser.add_argument("--no-ai", action="store_true",
                         help="skip paid-Anthropic-API steps (summarize + "
                              "stakeholder sections) to suspend API cost")
-    parser.add_argument("--backfill-budget", type=int, default=80,
+    parser.add_argument("--backfill-budget", type=int, default=250,
                         help="AI calls the nightly gap backfill may spend "
                              "(0 disables it). Paces the per-document report "
-                             "backfill inside the subscription window. 80 is "
-                             "sized for Opus in lean mode (~15x Haiku per "
-                             "call); on Haiku this was 1500.")
-    parser.add_argument("--meeting-doc-budget", type=int, default=1000,
+                             "backfill inside the subscription window. Opus in "
+                             "lean mode costs ~15x Haiku per call and this step "
+                             "measures 11.5 s/call, so 250 is ~48 min of run "
+                             "time. Raised from 80 on 2026-11-30 with the move "
+                             "to the Max 5x plan; on Haiku this was 1500.")
+    parser.add_argument("--meeting-doc-budget", type=int, default=2000,
                         help="Haiku-lean AI calls the meeting-document "
                              "backfill may spend on the ARCHIVE (meetings "
                              "before this year) each night; 0 disables it. "
-                             "1,000 is ~$0.93 of quota weight and ~55 min of "
-                             "run time, and clears the 31,000-document archive "
-                             "in about a month.")
-    parser.add_argument("--meeting-doc-live-budget", type=int, default=40,
+                             "Measured 3.5 s/call, so 2,000 is ~1.9 h of run "
+                             "time and ~$1.86 of quota weight. Raised from "
+                             "1,000 on 2026-11-30 with the move to the Max 5x "
+                             "plan; clears the ~27,700 remaining documents in "
+                             "about two weeks.")
+    parser.add_argument("--meeting-doc-live-budget", type=int, default=100,
                         help="Opus-lean AI calls the same backfill may spend on "
                              "THIS YEAR's meetings each night; 0 disables it. "
-                             "40 is ~$2.00 of quota weight. This is the "
-                             "expensive knob -- turn it down first if a night "
-                             "ends on a spent window.")
+                             "Measured 5.9 s/call, so 100 is ~10 min of run "
+                             "time and ~$5.00 of quota weight. Raised from 40 "
+                             "on 2026-11-30 with the move to the Max 5x plan. "
+                             "This is still the expensive knob -- turn it down "
+                             "first if a night ends on a spent window.")
     parser.add_argument("--no-study-index", action="store_true",
                         help="skip the study-index rebuild")
     args = parser.parse_args()
