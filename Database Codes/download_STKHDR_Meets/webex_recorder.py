@@ -61,8 +61,13 @@ DEFAULT_EMAIL = "chunliang.zhang@gmail.com"
 
 # Stop when no audio has arrived for this long, or at the hard cap, whichever
 # comes first. The doc's end conditions: meeting ended, silence, hard cap.
+#
+# The cap is a backstop, not the usual way a recording ends -- silence almost
+# always gets there first -- so it is set wide enough for the longest meetings
+# ERCOT holds. Board days run from 8:20 AM to past 4 PM, which five hours from
+# a 10-minute-early start could not have covered.
 SILENCE_STOP_MIN = 20
-HARD_CAP_MIN = 300
+HARD_CAP_MIN = 480
 CHUNK_MS = 5000
 
 sys.path.insert(0, str(HERE))
