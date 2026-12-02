@@ -26,7 +26,9 @@ Usage:
 
 Note: the recorder drives a headed browser, so its tasks are created with /IT
 ("run only when the user is logged on"). A locked or logged-off session cannot
-record.
+record. Each task is also set to wake the machine at its trigger, since this
+one sleeps after thirty idle minutes and a sleeping machine skips its tasks
+outright rather than running them late.
 """
 from __future__ import annotations
 
@@ -109,6 +111,29 @@ def existing_tasks() -> list[str]:
     return sorted(set(names))
 
 
+def set_wake_to_run(name: str) -> bool:
+    """Let the task wake the machine at its trigger.
+
+    schtasks has no flag for this, so it is set afterwards through the
+    PowerShell cmdlet. Without it a task is simply skipped when the machine is
+    asleep at its start time, and this one sleeps after thirty idle minutes --
+    so every job scheduled for a morning after an unattended night never ran at
+    all. Found on 2026-12-02, when the WMS recording would have been missed for
+    that reason and was saved only by setting this by hand.
+
+    Task names come from slugify, which leaves only [A-Za-z0-9-], so they carry
+    nothing PowerShell would reinterpret; the quotes are doubled regardless.
+    """
+    quoted = name.replace("'", "''")
+    ps = (f"$s = (Get-ScheduledTask -TaskName '{quoted}').Settings; "
+          "$s.WakeToRun = $true; "
+          f"Set-ScheduledTask -TaskName '{quoted}' -Settings $s | Out-Null")
+    code, out = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps])
+    if code != 0:
+        print(f"    ! could not set WakeToRun on {name}: {out[:160]}")
+    return code == 0
+
+
 def create_once_task(name: str, when: datetime, command: str) -> tuple[bool, str]:
     """schtasks takes /sd in the system's short-date order, so try the US
     order this machine wants first and fall back rather than guessing."""
@@ -118,6 +143,7 @@ def create_once_task(name: str, when: datetime, command: str) -> tuple[bool, str
                        "/sc", "ONCE", "/sd", when.strftime(fmt),
                        "/st", when.strftime("%H:%M"), "/it", "/f"])
         if ok:
+            set_wake_to_run(name)
             return True, out
         last = out
         if "start date" not in out.lower():
@@ -126,8 +152,11 @@ def create_once_task(name: str, when: datetime, command: str) -> tuple[bool, str
 
 
 def create_daily_task(name: str, at: str, command: str) -> tuple[bool, str]:
-    return _mk(["schtasks", "/create", "/tn", name, "/tr", command,
-                "/sc", "DAILY", "/st", at, "/it", "/f"])
+    ok, out = _mk(["schtasks", "/create", "/tn", name, "/tr", command,
+                   "/sc", "DAILY", "/st", at, "/it", "/f"])
+    if ok:
+        set_wake_to_run(name)
+    return ok, out
 
 
 def _mk(cmd: list[str]) -> tuple[bool, str]:
