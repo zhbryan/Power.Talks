@@ -289,9 +289,11 @@ PASSWORD_GATE_SELECTORS = ("#meetingInfoPassword", 'input[type="password"]')
 #
 # The modal's button cannot be reached by text either: Webex ships two of them
 # with the same label, #joinFromWebapp and #fallBkJoinByBrowser, only one
-# rendered at a time, and text="Join from browser" resolves .first to the
-# hidden twin. get_by_role finds neither -- they carry no accessible name.
-# Hence the ids, modal first.
+# rendered at a time. #fallBkJoinByBrowser is worse than ambiguous -- the id is
+# duplicated, matching both the modal's visible "Join from browser" and a
+# hidden "Try again", in whichever DOM order the page happens to be in -- so
+# these are read through first_visible, which walks every match and takes the
+# one that is actually on screen.
 BROWSER_JOIN_SELECTORS = (
     "#fallBkJoinByBrowser",
     "#joinFromWebapp",
@@ -301,6 +303,24 @@ BROWSER_JOIN_SELECTORS = (
     'text="Use web app"',
 )
 MTID_RE = re.compile(r"https://[^\s\"'<>|]*j\.php\?MTID=[A-Za-z0-9]+")
+
+# ERCOT's own "Join your Webex meeting" page is a dead end for automation.
+# "Join from this browser" raises a modal -- "Let's make sure you're on time
+# for your meeting" -- and pressing its button leaves the web client preloaded
+# and empty, which is how eleven scheduled recordings in a row captured
+# nothing. The web app's own guest entrance skips the whole choice page:
+# meeting number -> password -> name, each a plain page on web.webex.com, and
+# it opens the form hours ahead of the meeting rather than only at start time.
+WEBAPP_JOIN_URL = "https://web.webex.com/join-meeting"
+# Every field on those pages is a web component inside a shadow root, so
+# document.querySelectorAll finds nothing; Playwright's role and CSS engines
+# pierce open shadow DOM and do find them. Go through Playwright, never
+# through page.evaluate, when looking for one.
+PASSWORD_BOX_SELECTORS = ('input[type="password"]',
+                          '[aria-label*="password" i]',
+                          '[placeholder*="password" i]')
+CAPTCHA_SELECTORS = ('iframe[src*="recaptcha"]', 'iframe[src*="hcaptcha"]',
+                     'iframe[title*="captcha" i]', '[class*="captcha" i]')
 
 
 def dismiss_cookies(page) -> None:
@@ -317,14 +337,77 @@ def dismiss_cookies(page) -> None:
 
 
 def first_visible(scope, selectors, timeout: int = 8000):
-    for sel in selectors:
+    """The first *visible* match of these selectors.
+
+    It walks every element a selector resolves to instead of taking `.first`.
+    Webex ships duplicate ids -- #fallBkJoinByBrowser matches both the modal's
+    visible "Join from browser" and a hidden "Try again" -- so `.first` is a
+    coin toss that lands on an invisible element and then burns the whole
+    timeout waiting for it to appear. Walking the matches makes the choice
+    deterministic, and the selectors are re-polled until the deadline because
+    these pages render their controls well after domcontentloaded.
+    """
+    deadline = time.time() + timeout / 1000.0
+    while True:
+        for sel in selectors:
+            try:
+                loc = scope.locator(sel)
+                for i in range(min(loc.count(), 8)):
+                    el = loc.nth(i)
+                    if el.is_visible():
+                        return el
+            except Exception:
+                continue
+        if time.time() >= deadline:
+            return None
         try:
-            loc = scope.locator(sel).first
-            if loc.count():
-                loc.wait_for(state="visible", timeout=timeout)
-                return loc
+            scope.wait_for_timeout(500)
         except Exception:
-            continue
+            return None
+
+
+def visible_textbox(scope, timeout: int = 20_000, skip: int = 0):
+    """The first visible textbox, by role. `skip` steps past earlier ones."""
+    deadline = time.time() + timeout / 1000.0
+    while True:
+        try:
+            boxes = scope.get_by_role("textbox")
+            seen = 0
+            for i in range(min(boxes.count(), 8)):
+                el = boxes.nth(i)
+                if el.is_visible():
+                    if seen == skip:
+                        return el
+                    seen += 1
+        except Exception:
+            pass
+        if time.time() >= deadline:
+            return None
+        try:
+            scope.wait_for_timeout(500)
+        except Exception:
+            return None
+
+
+def click_visible(scope, labels, timeout: int = 10_000) -> str | None:
+    """Click the first visible button carrying one of these exact labels.
+
+    click_first, which this supplements, takes `.first` of a role query and so
+    can aim at a hidden twin; on the Webex pages that silently does nothing.
+    """
+    frames = [scope] + list(getattr(scope, "frames", None) or [])
+    for label in labels:
+        pattern = re.compile(f"^{re.escape(label)}$", re.I)
+        for frame in frames:
+            try:
+                btns = frame.get_by_role("button", name=pattern)
+                for i in range(min(btns.count(), 8)):
+                    el = btns.nth(i)
+                    if el.is_visible():
+                        el.click(timeout=timeout)
+                        return label
+            except Exception:
+                continue
     return None
 
 
@@ -424,6 +507,226 @@ def describe_page(page) -> str:
         return f"(could not read the page: {e})"
 
 
+def join_via_web_app(page, number, password, display_name, email, shot):
+    """Join through web.webex.com itself: number, password, name, Join.
+
+    Three plain pages, each reached by role-based locators because every field
+    on them is a web component inside a shadow root:
+
+        /join-meeting                  one textbox and "Next"
+        /guest-enter-password-captcha  the password and "Next"
+        /meeting                       the name box, the mic and camera
+                                       toggles, and #join-button
+
+    Returns the page once Join has been pressed, or None if a step never
+    arrived, leaving the caller the ERCOT route to try.
+    """
+    logging.info("Joining through the Webex web app")
+    page.goto(WEBAPP_JOIN_URL, wait_until="domcontentloaded", timeout=90_000)
+    page.wait_for_timeout(8000)
+    dismiss_cookies(page)
+    shot(page, "webapp")
+
+    # 1. Meeting number.
+    box = visible_textbox(page, 25_000)
+    if box is None:
+        logging.warning("Web app showed no meeting-number box. Page: %s",
+                        describe_page(page))
+        return None
+    box.fill(number, timeout=20_000)
+    page.wait_for_timeout(1000)
+    if not click_visible(page, ("Next", "Continue", "Join")):
+        box.press("Enter")
+    page.wait_for_timeout(14_000)
+    shot(page, "webapp-number")
+
+    # 2. The password. Webex serves this on a page named ...-password-captcha
+    #    and could put a real captcha there; it has not so far, but say so in
+    #    the log rather than time out mutely if it ever does.
+    if first_visible(page, CAPTCHA_SELECTORS, 2000) is not None:
+        logging.warning("A captcha is on the password page; only a human passes that")
+    gate = first_visible(page, PASSWORD_BOX_SELECTORS, 15_000)
+    if gate is None:
+        logging.info("No password box shown; continuing")
+    else:
+        gate.fill(password, timeout=10_000)
+        page.wait_for_timeout(1000)
+        if not click_visible(page, ("Next", "Continue", "OK", "Join")):
+            gate.press("Enter")
+        page.wait_for_timeout(16_000)
+        shot(page, "webapp-password")
+
+    # 3. The name-and-join screen. It renders slowly, and it is the one screen
+    #    worth waiting on, so poll for #join-button instead of guessing a sleep.
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        if page.locator("#join-button").count():
+            break
+        page.wait_for_timeout(3000)
+    else:
+        logging.warning("Web app never drew the join form. Page: %s",
+                        describe_page(page))
+        return None
+
+    name_box = visible_textbox(page, 20_000)
+    if name_box is not None:
+        try:
+            name_box.fill(display_name, timeout=15_000)
+        except Exception as e:
+            logging.warning("Could not type the display name: %s", e)
+    for sel in ('input[type="email"]', 'input[placeholder*="email" i]',
+                'input[aria-label*="email" i]'):
+        try:
+            loc = page.locator(sel).first
+            if loc.count() and loc.is_visible():
+                loc.fill(email, timeout=8000)
+                break
+        except Exception:
+            continue
+    set_av_off(page)
+    shot(page, "webapp-identity")
+
+    btn = page.locator("#join-button").first
+    try:
+        btn.click(timeout=20_000)
+    except Exception as e:
+        logging.warning("#join-button did not take the click: %s", e)
+        if not click_visible(page, ("Join meeting", "Join now", "Join")):
+            return None
+    logging.info("Join pressed as %r", display_name)
+    return page
+
+
+def join_via_ercot_page(page, number, password, display_name, email,
+                        shot, meeting):
+    """The old route in, kept only as a fallback: ERCOT's Webex site, the
+    meeting-number box, the password gate, the j.php link, then the choice
+    between the desktop app and the browser.
+
+    It has never once produced audio -- every scheduled run from 2026-11-05 to
+    2026-11-30 died at that choice, where "Join from this browser" raises a
+    modal whose button leaves the web client preloaded and empty -- so it runs
+    only after the web app entrance has failed, and it reports rather than
+    raises so the caller still owns the error.
+    """
+    # ERCOT's meeting page links its own "WebEx Conference" address;
+    # use that rather than this project's idea of the site.
+    site = meeting.get("webex_url") or WEBEX_SITE
+    logging.info("Opening %s", site)
+    page.goto(site, wait_until="domcontentloaded", timeout=90_000)
+    page.wait_for_timeout(6000)
+    dismiss_cookies(page)
+    shot(page, "site")
+
+    # 1. Meeting number.
+    box = first_visible(page, JOIN_BOX_SELECTORS, timeout=20_000)
+    if box is None:
+        logging.error("Join box not found. Page: %s", describe_page(page))
+        return None
+    box.fill(number, timeout=20_000)
+    box.press("Enter")
+    page.wait_for_timeout(10_000)
+    shot(page, "number")
+
+    # 2. The password gate on the meeting-info page.
+    gate = first_visible(page, PASSWORD_GATE_SELECTORS, timeout=15_000)
+    if gate is None:
+        logging.info("No password gate shown; continuing")
+    else:
+        gate.fill(password, timeout=10_000)
+        if not click_first(page, ("OK", "Continue", "Submit", "Next")):
+            gate.press("Enter")
+        page.wait_for_timeout(10_000)
+    shot(page, "meeting-info")
+
+    # 3. That page publishes the meeting's real join link. Following it
+    #    beats clicking "Join Meeting", which is a <div>, and it lands
+    #    directly on the browser/desktop choice.
+    link = page.evaluate(
+        "() => { const a = [...document.querySelectorAll('a')]"
+        "  .find(x => (x.href || '').includes('j.php?MTID='));"
+        "  return a ? a.href : ''; }")
+    if not link:
+        found = MTID_RE.search(page.inner_text("body", timeout=5000) or "")
+        link = found.group(0) if found else ""
+    if link:
+        logging.info("Join link: %s", link)
+        page.goto(link, wait_until="domcontentloaded", timeout=90_000)
+        page.wait_for_timeout(12_000)
+    elif not click_first(page, ("Join Meeting", "Join meeting")):
+        logging.error("Nothing to join with. Page: %s", describe_page(page))
+        return None
+    dismiss_cookies(page)
+    shot(page, "join-page")
+
+    # 4. The browser client, not the desktop app. "Join from this browser"
+    #    raises a modal -- "Let's make sure you're on time for your meeting"
+    #    -- carrying its own "Join from browser". Pressing that is where this
+    #    route dies: the page keeps the modal up and web.webex.com stays
+    #    loaded with preload=true, a client that never renders a form. The
+    #    loop below therefore times out by design; it is kept only so the
+    #    fallback leaves a record of having tried.
+    app = None
+    offers = 0
+    deadline = time.time() + 180
+    while time.time() < deadline:
+        choice = first_visible(page, BROWSER_JOIN_SELECTORS, timeout=4000)
+        if choice is not None:
+            offers += 1
+            try:
+                choice.click(timeout=10_000)
+            except Exception as e:
+                logging.warning("Browser-client click did not land: %s", e)
+        page.wait_for_timeout(5000)
+        frame = webex_app_frame(page)
+        # Only once we have taken the offer at least once: the frame
+        # is preloaded behind the prompt, so it is there before the
+        # prompt has been answered.
+        if offers and frame is not None and join_form_ready(frame):
+            app = frame
+            break
+    if app is None:
+        logging.error("Join form never appeared after %d prompt(s). Page: %s",
+                      offers, describe_page(page))
+        return None
+    logging.info("Join form ready after %d browser-client prompt(s)", offers)
+    shot(page, "browser-client")
+
+    # 5. Name, mute, join -- inside the web.webex.com iframe, whose
+    #    fields are web components with generated ids, so go by role.
+    try:
+        app.get_by_role("textbox").first.fill(display_name, timeout=20_000)
+    except Exception as e:
+        logging.warning("Could not type the display name: %s", e)
+    for sel in ('input[type="email"]', 'input[placeholder*="email" i]',
+                'input[aria-label*="email" i]'):
+        try:
+            loc = app.locator(sel).first
+            if loc.count():
+                loc.fill(email, timeout=8000)
+                break
+        except Exception:
+            continue
+    set_av_off(app)
+    shot(page, "identity")
+
+    joined = False
+    try:
+        button = app.locator("#join-button").first
+        if button.count():
+            button.click(timeout=15_000)
+            joined = True
+    except Exception as e:
+        logging.warning("#join-button did not take the click: %s", e)
+    if not joined:
+        joined = click_first(app, ("Join meeting", "Join now", "Join"))
+    if not joined:
+        logging.error("No join button. Page: %s", describe_page(page))
+        return None
+
+    return webex_app_frame(page) or page
+
+
 # ─── JOIN + RECORD ───────────────────────────────────────────────────────────
 def record(meeting: dict, out_dir: Path, base: str, display_name: str,
            email: str, hard_cap_min: int, keep_webm: bool,
@@ -462,131 +765,29 @@ def record(meeting: dict, out_dir: Path, base: str, display_name: str,
                 "--autoplay-policy=no-user-gesture-required",
             ])
             ctx = browser.new_context(permissions=["microphone"])
-            ctx.grant_permissions(["microphone"], origin="https://ercot.webex.com")
+            for origin in ("https://ercot.webex.com", "https://web.webex.com"):
+                ctx.grant_permissions(["microphone"], origin=origin)
             page = ctx.new_page()
             page.expose_function("__ptChunk", on_chunk)
             page.add_init_script(INIT_SCRIPT.replace("__CHUNK_MS__", str(CHUNK_MS)))
 
-            # ERCOT's meeting page links its own "WebEx Conference" address;
-            # use that rather than this project's idea of the site.
-            site = meeting.get("webex_url") or WEBEX_SITE
-            logging.info("Opening %s", site)
-            page.goto(site, wait_until="domcontentloaded", timeout=90_000)
-            page.wait_for_timeout(6000)
-            dismiss_cookies(page)
-            shot(page, "site")
-
-            # 1. Meeting number.
-            box = first_visible(page, JOIN_BOX_SELECTORS, timeout=20_000)
-            if box is None:
-                logging.error("Join box not found. Page: %s", describe_page(page))
-                raise RuntimeError("could not find the meeting-number box on the Webex site")
-            box.fill(number, timeout=20_000)
-            box.press("Enter")
-            page.wait_for_timeout(10_000)
-            shot(page, "number")
-
-            # 2. The password gate on the meeting-info page.
-            gate = first_visible(page, PASSWORD_GATE_SELECTORS, timeout=15_000)
-            if gate is None:
-                logging.info("No password gate shown; continuing")
-            else:
-                gate.fill(password, timeout=10_000)
-                if not click_first(page, ("OK", "Continue", "Submit", "Next")):
-                    gate.press("Enter")
-                page.wait_for_timeout(10_000)
-            shot(page, "meeting-info")
-
-            # 3. That page publishes the meeting's real join link. Following it
-            #    beats clicking "Join Meeting", which is a <div>, and it lands
-            #    directly on the browser/desktop choice.
-            link = page.evaluate(
-                "() => { const a = [...document.querySelectorAll('a')]"
-                "  .find(x => (x.href || '').includes('j.php?MTID='));"
-                "  return a ? a.href : ''; }")
-            if not link:
-                found = MTID_RE.search(page.inner_text("body", timeout=5000) or "")
-                link = found.group(0) if found else ""
-            if link:
-                logging.info("Join link: %s", link)
-                page.goto(link, wait_until="domcontentloaded", timeout=90_000)
-                page.wait_for_timeout(12_000)
-            elif not click_first(page, ("Join Meeting", "Join meeting")):
-                logging.error("Nothing to join with. Page: %s", describe_page(page))
-                raise RuntimeError("the meeting-info page offered no way to join")
-            dismiss_cookies(page)
-            shot(page, "join-page")
-
-            # 4. The browser client, not the desktop app. Webex asks more than
-            #    once: having taken "Join from this browser", a modal follows
-            #    -- "Let's make sure you're on time for your meeting" -- with
-            #    its own "Join from browser" button. That modal only appears
-            #    once the meeting is under way, so a rehearsal hours ahead of
-            #    one never sees it, and the first live run walked straight
-            #    past it into a 20-second hunt for a name box behind it. Keep
-            #    taking the offer until the web app's own frame appears.
-            app = None
-            offers = 0
-            deadline = time.time() + 180
-            while time.time() < deadline:
-                choice = first_visible(page, BROWSER_JOIN_SELECTORS, timeout=4000)
-                if choice is not None:
-                    offers += 1
-                    try:
-                        choice.click(timeout=10_000)
-                    except Exception as e:
-                        logging.warning("Browser-client click did not land: %s", e)
-                page.wait_for_timeout(5000)
-                frame = webex_app_frame(page)
-                # Only once we have taken the offer at least once: the frame
-                # is preloaded behind the prompt, so it is there before the
-                # prompt has been answered.
-                if offers and frame is not None and join_form_ready(frame):
-                    app = frame
-                    break
+            # Into the meeting. The web app's own entrance first; ERCOT's
+            # choice page only if that fails, since it never worked.
+            app = join_via_web_app(page, number, password, display_name,
+                                   email, shot)
             if app is None:
-                logging.error("Join form never appeared after %d prompt(s). Page: %s",
-                              offers, describe_page(page))
-                raise RuntimeError("Webex never opened its browser client")
-            logging.info("Join form ready after %d browser-client prompt(s)", offers)
-            shot(page, "browser-client")
-
-            # 5. Name, mute, join -- inside the web.webex.com iframe, whose
-            #    fields are web components with generated ids, so go by role.
-            try:
-                app.get_by_role("textbox").first.fill(display_name, timeout=20_000)
-            except Exception as e:
-                logging.warning("Could not type the display name: %s", e)
-            for sel in ('input[type="email"]', 'input[placeholder*="email" i]',
-                        'input[aria-label*="email" i]'):
-                try:
-                    loc = app.locator(sel).first
-                    if loc.count():
-                        loc.fill(email, timeout=8000)
-                        break
-                except Exception:
-                    continue
-            set_av_off(app)
-            shot(page, "identity")
-
-            joined = False
-            try:
-                button = app.locator("#join-button").first
-                if button.count():
-                    button.click(timeout=15_000)
-                    joined = True
-            except Exception as e:
-                logging.warning("#join-button did not take the click: %s", e)
-            if not joined:
-                joined = click_first(app, ("Join meeting", "Join now", "Join"))
-            if not joined:
-                logging.error("No join button. Page: %s", describe_page(page))
-                raise RuntimeError("could not press Join on the Webex join screen")
+                logging.warning("Web app entrance failed; falling back to "
+                                "ERCOT's join page")
+                app = join_via_ercot_page(page, number, password,
+                                          display_name, email, shot, meeting)
+            if app is None:
+                logging.error("No way into the meeting. Page: %s", describe_page(page))
+                raise RuntimeError("could not reach the Webex join form")
             page.wait_for_timeout(20_000)
             shot(page, "joined")
 
             # Once inside, confirm we are muted and dark.
-            set_av_off(webex_app_frame(page) or page)
+            set_av_off(app)
 
             page.evaluate("window.__ptStart && window.__ptStart()")
             logging.info("Recording started -> %s", webm.name)
