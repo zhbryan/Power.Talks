@@ -46,6 +46,8 @@ import json
 import glob
 from urllib.parse import quote
 
+from gen_stkhdr_profiles import NON_DOC_SUFFIXES
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_DIR = os.path.dirname(HERE)
 PROJECT_ROOT = os.path.dirname(DB_DIR)
@@ -60,8 +62,10 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Documents whose text can be read for a summary.
 READABLE_EXTS = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".xlsm", ".ppt", ".pptx")
 # Everything the group homepage lists gets an entry (so every clickable document
-# has a title and a download link); only READABLE_EXTS are sent to the AI.
-SKIP_SUFFIXES = (".zip", ".tmp", ".extracted", ".webm", ".mp3", ".mp4", ".log")
+# has a title and a download link); only READABLE_EXTS are sent to the AI. The
+# skip list is shared with the homepage and the timeline so the three agree on
+# what is not a document -- notably the recorder's mp3 and .recording.log.
+SKIP_SUFFIXES = NON_DOC_SUFFIXES
 
 # Long forms first so the alternation prefers them. These are matched with a
 # trailing \b and NEVER a trailing [a-z]* -- "mar" with a greedy letter suffix

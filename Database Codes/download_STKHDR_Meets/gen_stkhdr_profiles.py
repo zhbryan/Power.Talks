@@ -22,6 +22,16 @@ import os, re, json, sys
 ROOT = os.path.join("Documents Database", "ERCOT.STKHDR.MEETS")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+# Suffixes that are never a meeting document. Archives and work-in-progress
+# markers, plus the Webex recorder's own output -- the mp3 it writes beside the
+# meeting's documents and the .recording.log next to it. The group homepage,
+# the timeline's counts, the per-meeting profiles and the document summaries
+# all filter on this one list, so a recording cannot surface on the website as
+# though ERCOT had published it. The recorder's .screenshots folder needs no
+# entry here: every one of those scans takes files only.
+NON_DOC_SUFFIXES = (".zip", ".tmp", ".extracted", ".webm", ".mp3", ".mp4",
+                    ".log")
+
 # ── ERCOT market segments (subcommittee/TAC voting) ──────────────────────────
 SEG_SUB = [
     "Consumer (Residential / Commercial / Industrial subsegments)",
@@ -628,7 +638,7 @@ def build_profile(abbr, date, folder):
     files = sorted(f for f in os.listdir(folder)
                    if os.path.isfile(os.path.join(folder, f)))
     docs = sorted((f for f in files
-                   if not f.lower().endswith((".zip", ".tmp", ".extracted"))
+                   if not f.lower().endswith(NON_DOC_SUFFIXES)
                    and f != "_manifest.json"),
                   key=doc_sort_key)
 

@@ -15,7 +15,8 @@ from datetime import datetime
 
 # Reuse the per-group leadership/voting metadata from the profile generator so
 # the group homepage can show a group summary before any meeting is selected.
-from gen_stkhdr_profiles import group_summary, doc_sort_key
+from gen_stkhdr_profiles import (group_summary, doc_sort_key,
+                                 NON_DOC_SUFFIXES)
 
 BASE = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -30,8 +31,7 @@ def committee_meetings(cdir):
         docs = sorted(
             (f for f in os.listdir(ddir)
              if os.path.isfile(os.path.join(ddir, f))
-             and not f.endswith(".tmp")
-             and not f.lower().endswith((".zip", ".extracted"))
+             and not f.lower().endswith(NON_DOC_SUFFIXES)
              and f != "_manifest.json"),
             key=doc_sort_key,
         )

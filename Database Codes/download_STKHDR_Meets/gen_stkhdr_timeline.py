@@ -55,6 +55,7 @@ from urllib.parse import urljoin
 from download_ercot_stkhdr import BASE_ROOT, BASE_URL, COMMITTEES, HEADERS
 # Committee full names (abbrev -> (full, chair, vice, model, parent)).
 from gen_stkhdr_profiles import C as COMMITTEE_META
+from gen_stkhdr_profiles import NON_DOC_SUFFIXES
 
 OUT_PATH = os.path.join(BASE_ROOT, "_timeline.json")
 
@@ -187,8 +188,7 @@ def local_docs(abbrev: str, iso_date: str) -> int:
     return sum(
         1 for f in os.listdir(ddir)
         if os.path.isfile(os.path.join(ddir, f))
-        and not f.endswith(".tmp")
-        and not f.lower().endswith((".zip", ".extracted"))
+        and not f.lower().endswith(NON_DOC_SUFFIXES)
         and f != "_manifest.json"
     )
 
