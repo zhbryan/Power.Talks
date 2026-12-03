@@ -385,6 +385,7 @@ function MeetingProfileCard({ committee, date }) {
 // daily routine). The browser cannot scrape ercot.com, so the feed is the only
 // source — nothing here falls back to the per-committee manifests.
 const TIMELINE_FEED = "/Power.Talks/Documents%20Database/ERCOT.STKHDR.MEETS/_timeline.json";
+const REPORT_INDEX = "/Power.Talks/Documents%20Database/ERCOT.STKHDR.MEETS/_reports.json";
 
 const MTL_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -405,8 +406,9 @@ function mtlShort(iso) {
   return p ? `${MTL_MONTHS[+p[2] - 1]} ${+p[3]}` : (iso || "—");
 }
 
-function MeetingTimelinesCard() {
+function MeetingTimelinesCard({ onReportClick }) {
   const [feed, setFeed] = React.useState(null);
+  const [reports, setReports] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(null);
 
@@ -416,6 +418,21 @@ function MeetingTimelinesCard() {
       .then(r => r.ok ? r.json() : Promise.reject(`HTTP ${r.status}`))
       .then(d => { setFeed(d); setLoading(false); })
       .catch(e => { setError(String(e)); setLoading(false); });
+  }, []);
+
+  // The reports that exist, keyed "<CMTE> <DATE>". Written by
+  // run_meeting_reports.py at 7:30 PM. Failing to load it is not an error:
+  // every meeting then falls back to its ercot.com page, which is where the
+  // link used to go anyway.
+  React.useEffect(() => {
+    fetch(REPORT_INDEX, { cache: "no-store" })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(d => {
+        const have = {};
+        (d.reports || []).forEach(r => { have[`${r.committee} ${r.date}`] = r; });
+        setReports(have);
+      })
+      .catch(() => setReports({}));
   }, []);
 
   const note = (txt) => (
@@ -469,10 +486,15 @@ function MeetingTimelinesCard() {
         .mtl-date { font-family:var(--mono); font-size:9.5px; letter-spacing:.03em; color:var(--muted); white-space:nowrap; }
         .mtl-row.is-past .mtl-date { opacity:.75; }
         .mtl-name { font-size:11.5px; line-height:1.35; margin-top:1px; }
-        .mtl-name a { color:var(--accent-2); text-decoration:none; border-bottom:1px solid transparent; }
-        .mtl-name a:hover { color:var(--accent); border-bottom-color:var(--accent); }
-        .mtl-row.is-past .mtl-name a { color:var(--ink-2); }
-        .mtl-row.is-past .mtl-name a:hover { color:var(--accent); border-bottom-color:var(--accent); }
+        /* The button that opens a report and the anchor that goes to ercot.com
+           are styled together everywhere, so the colour keeps meaning only
+           when the meeting happened: upcoming terracotta, past dark grey. */
+        .mtl-rep { background:none; border:0; padding:0; font:inherit; text-align:inherit; cursor:pointer; }
+        .mtl-name a, .mtl-name .mtl-rep { color:var(--accent-2); text-decoration:none; border-bottom:1px solid transparent; }
+        .mtl-name a:hover, .mtl-name .mtl-rep:hover { color:var(--accent); border-bottom-color:var(--accent); }
+        .mtl-row.is-past .mtl-name a, .mtl-row.is-past .mtl-name .mtl-rep { color:var(--ink-2); }
+        .mtl-row.is-past .mtl-name a:hover, .mtl-row.is-past .mtl-name .mtl-rep:hover { color:var(--accent); border-bottom-color:var(--accent); }
+        .mtl-rep-dot { margin-left:4px; font-size:13px; line-height:1; opacity:.75; }
 
         .mtl-today { position:relative; padding:7px 0; text-align:center; }
         .mtl-today::before { content:""; position:absolute; left:0; right:0; top:50%; border-top:1px dashed var(--accent); opacity:.5; }
@@ -501,10 +523,19 @@ function MeetingTimelinesCard() {
               <div className="mtl-cell">
                 <div className="mtl-date">{mtlDate(m.date)}</div>
                 <div className="mtl-name">
-                  <a href={m.url} target="_blank" rel="noopener noreferrer"
-                     title={`${m.committee_full_name || m.committee} — open the meeting homepage on ercot.com`}>
-                    {m.name}
-                  </a>
+                  {reports && reports[`${m.committee} ${m.date}`] ? (
+                    <button className="mtl-rep"
+                      title={`${m.committee_full_name || m.committee} — open the meeting report`}
+                      onClick={() => onReportClick && onReportClick(m.committee, m.date)}>
+                      {m.name}
+                      <span className="mtl-rep-dot" aria-hidden="true">•</span>
+                    </button>
+                  ) : (
+                    <a href={m.url} target="_blank" rel="noopener noreferrer"
+                       title={`${m.committee_full_name || m.committee} — open the meeting homepage on ercot.com`}>
+                      {m.name}
+                    </a>
+                  )}
                 </div>
               </div>
             </div>
@@ -868,7 +899,7 @@ function ChartTopicsCard({ onPick }) {
   );
 }
 
-function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, onChartTopic, context }) {
+function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, onChartTopic, onReportClick, context }) {
   const { SUGGESTED_RUNS, ARTIFACTS } = window.DATA;
   const [tab, setTab] = React.useState("runs"); // runs | artifacts | profile
 
@@ -913,14 +944,15 @@ function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, onChartTopic,
     if (hasIssue) setTab("runs");
   }, [ctx.nprr, ctx.copmgrr, ctx.pgrr, ctx.scr, ctx.nogrr, ctx.rmgrr]);
 
-  // ERCOT home and Stats Illustrator have no "For the talk" tab. Stats
-  // Illustrator opens on its own "Charting Topics" tab — the catalogue is what
-  // the page is for, and the dashboard beside it already stands on its own;
-  // ERCOT home and the Gallery landing fall back to Artifacts. The Meeting
-  // Tracks tree landing has no "For the talk" either; it opens on its own
-  // "Meeting Timeline" tab. A group/item opens to "For the talk".
+  // ERCOT home, Stats Illustrator and Meeting Tracks have no "For the talk"
+  // tab. Stats Illustrator opens on its own "Charting Topics" tab — the
+  // catalogue is what the page is for, and the dashboard beside it already
+  // stands on its own; ERCOT home and the Gallery landing fall back to
+  // Artifacts. Meeting Tracks keeps "Meeting Timeline" and "Artifacts" the
+  // whole way down: the timeline is the list being worked through, and the
+  // report page carries what the panel used to say about a meeting.
   React.useEffect(() => {
-    if (onMeetingTree) setTab("timeline");
+    if (isMeetingTracks) setTab("timeline");
     else if (isStatsHome) setTab("topics");
     else if (isErcotHome || isGalleryLanding) setTab("artifacts");
   }, [isErcotHome, onMeetingTree, isStatsHome, isGalleryLanding]);
@@ -933,13 +965,10 @@ function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, onChartTopic,
   // "Meeting Timeline" exists only on the Meeting Tracks tree landing — leaving
   // it (to a group, or another section) must not strand the panel on an empty tab.
   React.useEffect(() => {
-    if (tab === "timeline" && !onMeetingTree) setTab("artifacts");
+    if (tab === "timeline" && !isMeetingTracks) setTab("artifacts");
     if (tab === "topics" && !isStatsHome) setTab("artifacts");
-  }, [tab, onMeetingTree, isStatsHome]);
-
-  React.useEffect(() => {
-    if (isMeetingGroup) setTab("runs");
-  }, [isMeetingGroup, ctx.meetingGroup, ctx.meetingDate, ctx.meetingDoc]);
+    if (tab === "runs" && isMeetingTracks) setTab("timeline");
+  }, [tab, isMeetingTracks, isStatsHome]);
 
   // Default back to "For the talk" whenever a category homepage becomes the
   // active context (navigating between categories or back from an issue).
@@ -1084,13 +1113,13 @@ function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, onChartTopic,
       </div>
 
       <div className="pt-right-tabs">
-        {!isErcotHome && !onMeetingTree && !isStatsHome && !isGalleryLanding && (
+        {!isErcotHome && !isMeetingTracks && !isStatsHome && !isGalleryLanding && (
           <button
             className={`pt-right-tab ${tab === "runs" ? "is-on" : ""}`}
             onClick={() => setTab("runs")}
           >{hasGalleryChart ? "Chart details" : "For the talk"}</button>
         )}
-        {onMeetingTree && (
+        {isMeetingTracks && (
           <button
             className={`pt-right-tab ${tab === "timeline" ? "is-on" : ""}`}
             onClick={() => setTab("timeline")}
@@ -1111,9 +1140,12 @@ function RightPanel({ open, onClose, onRunPrompt, onArtifactClick, onChartTopic,
       <div className="pt-right-scroll">
         {/* Meeting Tracks homepage (tree landing) — its own tab, kept separate
             from the Artifacts list. */}
-        {tab === "timeline" && onMeetingTree && <MeetingTimelinesCard />}
+        {tab === "timeline" && isMeetingTracks && <MeetingTimelinesCard onReportClick={onReportClick} />}
 
-        {tab === "runs" && !isErcotHome && !onMeetingTree && !isStatsHome && !isGalleryLanding && (
+        {/* No "For the talk" anywhere in Meeting Tracks, so the meetingDoc and
+            isMeetingGroup branches below cannot be reached from there; they are
+            kept as the shape of the tab, not as live paths. */}
+        {tab === "runs" && !isErcotHome && !isMeetingTracks && !isStatsHome && !isGalleryLanding && (
           hasGalleryChart
             ? <GalleryChartCard chartId={ctx.galleryChart} />
             : ctx.meetingDoc

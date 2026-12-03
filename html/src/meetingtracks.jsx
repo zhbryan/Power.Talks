@@ -918,12 +918,12 @@ function docExt(name) {
   return m ? m[1].toLowerCase() : "";
 }
 
-function MeetingTracksGroupHome({ committee, groupName, onBack, onDocClick, onMeetingFocus }) {
+function MeetingTracksGroupHome({ committee, groupName, onBack, onReportClick }) {
   const [data, setData] = React.useState(null);
+  const [reports, setReports] = React.useState({});
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(null);
   const [openYears, setOpenYears] = React.useState({});
-  const [openMeetings, setOpenMeetings] = React.useState({});
 
   React.useEffect(() => {
     setLoading(true); setError(null); setData(null);
@@ -939,6 +939,20 @@ function MeetingTracksGroupHome({ committee, groupName, onBack, onDocClick, onMe
       .catch(e => { setError(String(e)); setLoading(false); });
   }, [committee]);
 
+  // Which of this committee's meetings already have a report. A miss here is
+  // not an error -- it only means no date gets the badge -- so the meeting
+  // list never waits on it and never fails because of it.
+  React.useEffect(() => {
+    fetch(`${STK_BASE}/_reports.json`, { cache: "no-store" })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(d => {
+        const have = {};
+        (d.reports || []).forEach(r => { if (r.committee === committee) have[r.date] = r; });
+        setReports(have);
+      })
+      .catch(() => setReports({}));
+  }, [committee]);
+
   const byYear = React.useMemo(() => {
     const groups = {};
     (data && data.meetings ? data.meetings : []).forEach(m => {
@@ -948,10 +962,6 @@ function MeetingTracksGroupHome({ committee, groupName, onBack, onDocClick, onMe
   }, [data]);
 
   const toggleYear = (y) => setOpenYears(s => ({ ...s, [y]: !s[y] }));
-  const toggleMeeting = (date) => {
-    setOpenMeetings(s => ({ ...s, [date]: !s[date] }));
-    if (onMeetingFocus) onMeetingFocus(date);
-  };
 
   return (
     <div className="mt-group">
@@ -969,16 +979,12 @@ function MeetingTracksGroupHome({ committee, groupName, onBack, onDocClick, onMe
         .mt-year-name { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--ink); }
         .mt-year-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: auto; }
         .mt-mtg { margin: 1px 0 1px 26px; }
-        .mt-mtg-hd { display: flex; align-items: center; gap: 10px; padding: 6px 9px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+        .mt-mtg-hd { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 9px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; background: none; font: inherit; text-align: left; }
         .mt-mtg-hd:hover { background: var(--accent-soft); border-color: var(--rule-2); }
-        .mt-mtg-chev { width: 14px; color: var(--muted); transition: transform .15s; flex: 0 0 auto; }
+        .mt-mtg-hd:hover .mt-mtg-date { color: var(--accent); }
         .mt-mtg-date { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--accent-2); min-width: 104px; flex: 0 0 auto; }
+        .mt-mtg-badge { font-family: var(--mono); font-size: 8.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent-2); background: var(--accent-soft); border-radius: 4px; padding: 2px 5px; flex: 0 0 auto; }
         .mt-mtg-count { font-size: 12px; color: var(--ink-2); }
-        .mt-docs { margin: 2px 0 6px 40px; border-left: 1px dashed var(--rule-2); padding-left: 12px; }
-        .mt-doc { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 6px; cursor: pointer; color: var(--ink-2); }
-        .mt-doc:hover { background: var(--bg-2); color: var(--ink); }
-        .mt-doc-ext { font-family: var(--mono); font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 2px 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent-2); min-width: 34px; text-align: center; flex: 0 0 auto; }
-        .mt-doc-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .mt-group-note { font-size: 12.5px; color: var(--muted); font-family: var(--mono); padding: 24px 4px; }
       `}</style>
 
@@ -1011,31 +1017,22 @@ function MeetingTracksGroupHome({ committee, groupName, onBack, onDocClick, onMe
                   <span className="mt-year-name">{year}</span>
                   <span className="mt-year-meta">{meetings.length} meeting(s) · {yDocs} doc(s)</span>
                 </div>
-                {yOpen && meetings.map(m => {
-                  const mOpen = !!openMeetings[m.date];
-                  return (
-                    <div className="mt-mtg" key={m.date}>
-                      <div className="mt-mtg-hd" onClick={() => toggleMeeting(m.date)}>
-                        <svg className="mt-mtg-chev" width="12" height="12" viewBox="0 0 24 24" style={{ transform: mOpen ? "rotate(90deg)" : "none" }}>
-                          <path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
-                        </svg>
-                        <span className="mt-mtg-date">{m.date}</span>
-                        <span className="mt-mtg-count">{m.doc_count} document{m.doc_count === 1 ? "" : "s"}</span>
-                      </div>
-                      {mOpen && (
-                        <div className="mt-docs">
-                          {m.docs.map(f => (
-                            <div className="mt-doc" key={f} title={f}
-                              onClick={() => onDocClick && onDocClick(committee, m.date, f)}>
-                              <span className="mt-doc-ext">{docExt(f) || "?"}</span>
-                              <span className="mt-doc-name">{f}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {yOpen && meetings.map(m => (
+                  <div className="mt-mtg" key={m.date}>
+                    {/* The whole line is the link to the meeting's report. The
+                        documents live on that page, so the row no longer opens
+                        a list of its own. */}
+                    <button className="mt-mtg-hd"
+                      title={reports[m.date]
+                        ? "Open the meeting report"
+                        : "Open the meeting report (none written for this meeting yet)"}
+                      onClick={() => onReportClick && onReportClick(committee, m.date)}>
+                      <span className="mt-mtg-date">{m.date}</span>
+                      {reports[m.date] && <span className="mt-mtg-badge">report</span>}
+                      <span className="mt-mtg-count">{m.doc_count} document{m.doc_count === 1 ? "" : "s"}</span>
+                    </button>
+                  </div>
+                ))}
               </div>
             );
           })}
@@ -1350,3 +1347,271 @@ function ErcotOrgChart() {
 }
 
 window.ErcotOrgChart = ErcotOrgChart;
+
+// ─── Meeting Tracks — Meeting report homepage ────────────────────────────────
+// The content window for one meeting's summary report, written from the
+// recording's transcript by gen_meeting_report.py and read from
+//   <CMTE>/<DATE>/Quick runs/<CMTE>-<DATE> Meeting Report.json
+//
+// Reached two ways: the meeting date on a group homepage, and any meeting in
+// the right panel's Meeting Timeline. Both land here, so the page has to stand
+// on its own — it names the committee and the date rather than assuming the
+// reader arrived from the group they were already looking at.
+//
+// A meeting with no report is the normal case, not an error: most meetings are
+// not recorded, and a recorded one has no report until the 7:30 PM routine has
+// been round. The empty state says which of those it is.
+const MR_SECTIONS = [
+  ["takeaways", "Main takeaways"],
+  ["agenda",    "Agenda"],
+  ["debates",   "Debates & comments"],
+  ["votes",     "Voting outcomes"],
+  ["docs",      "Documents"],
+  ["transcript","Transcript"],
+];
+
+function mrSpeaker(p) {
+  const who = (p.speaker || "").trim();
+  const org = (p.affiliation || "").trim();
+  if (who && org) return `${who} · ${org}`;
+  return who || org || "Speaker not identified";
+}
+
+function MeetingTracksReportHome({ committee, date, groupName, onBack, onDocClick }) {
+  const [data, setData] = React.useState(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState(null);
+
+  React.useEffect(() => {
+    setLoading(true); setError(null); setData(null);
+    const url = `${STK_BASE}/${encodeURIComponent(committee)}/${encodeURIComponent(date)}`
+      + `/Quick%20runs/${encodeURIComponent(committee + "-" + date)}%20Meeting%20Report.json`;
+    fetch(url, { cache: "no-store" })
+      .then(r => r.ok ? r.json() : Promise.reject(`HTTP ${r.status}`))
+      .then(d => { setData(d); setLoading(false); })
+      .catch(e => { setError(String(e)); setLoading(false); });
+  }, [committee, date]);
+
+  const css = `
+    .mr { border: 1px solid var(--rule); background: linear-gradient(180deg, var(--panel), var(--bg-2)); border-radius: var(--radius); padding: 18px 22px 26px; box-shadow: var(--shadow-1); margin-bottom: 16px; }
+    .mr-back { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--accent-2); cursor: pointer; background: none; border: 0; padding: 4px 0; margin-bottom: 10px; }
+    .mr-back:hover { color: var(--accent); }
+    .mr-eye { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
+    .mr-title { font-family: var(--serif); font-size: 26px; line-height: 1.15; margin: 2px 0 6px; font-weight: 400; color: var(--ink); }
+    .mr-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+    .mr-meta b { color: var(--ink-2); font-weight: 600; }
+    .mr-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+    .mr-nav a { font-family: var(--mono); font-size: 10.5px; text-decoration: none; color: var(--accent-2); border: 1px solid var(--rule-2); border-radius: 999px; padding: 3px 10px; }
+    .mr-nav a:hover { background: var(--accent-soft); border-color: var(--accent); }
+    .mr-h { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-2); font-weight: 600; border-top: 1px solid var(--rule); padding-top: 14px; margin: 22px 0 10px; }
+    .mr-take { margin: 0; padding: 0; list-style: none; counter-reset: mrt; }
+    .mr-take li { position: relative; padding: 7px 0 7px 30px; font-size: 13.5px; line-height: 1.55; color: var(--ink); }
+    .mr-take li::before { counter-increment: mrt; content: counter(mrt); position: absolute; left: 0; top: 8px; font-family: var(--mono); font-size: 10px; color: var(--accent-2); border: 1px solid var(--rule-2); border-radius: 50%; width: 18px; height: 18px; display: grid; place-items: center; }
+    .mr-item { padding: 10px 0; }
+    .mr-item-hd { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+    .mr-num { font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--accent-2); background: var(--accent-soft); border-radius: 4px; padding: 2px 6px; flex: 0 0 auto; }
+    .mr-item-t { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+    .mr-who { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .mr-body { font-size: 12.5px; line-height: 1.6; color: var(--ink-2); margin-top: 4px; }
+    .mr-pos { margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--rule-2); list-style: none; }
+    .mr-pos li { padding: 4px 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+    .mr-pos b { color: var(--ink); font-weight: 600; }
+    .mr-out { display: inline-block; margin-top: 7px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); background: var(--bg-2); border: 1px solid var(--rule-2); border-radius: 6px; padding: 3px 8px; }
+    .mr-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
+    .mr-tbl th { text-align: left; font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+    .mr-tbl td { padding: 8px; border-bottom: 1px solid var(--rule); color: var(--ink-2); vertical-align: top; line-height: 1.5; overflow-wrap: anywhere; }
+    .mr-tbl td.i { font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+    .mr-tbl col.c-item { width: 27%; }
+    .mr-tbl col.c-motion { width: auto; }
+    .mr-tbl col.c-result { width: 104px; }
+    .mr-tbl col.c-tally { width: 92px; }
+    .mr-tbl .mr-vnote { color: var(--muted); margin-top: 5px; font-size: 12px; line-height: 1.5; }
+    .mr-res { font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase; border-radius: 4px; padding: 2px 7px; white-space: nowrap; }
+    .mr-res.ok { background: color-mix(in oklab, #2e7d32, transparent 84%); color: #2e7d32; }
+    .mr-res.no { background: color-mix(in oklab, #c62828, transparent 84%); color: #c62828; }
+    .mr-res.mid { background: var(--bg-2); color: var(--ink-2); }
+    .mr-acts { display: grid; gap: 8px; }
+    .mr-act { border: 1px solid var(--rule-2); border-radius: 8px; background: var(--bg-2); padding: 10px 13px; }
+    .mr-act-what { font-size: 13px; line-height: 1.55; color: var(--ink); }
+    .mr-act-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+    .mr-act-who, .mr-act-when { font-family: var(--mono); font-size: 10px; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+    .mr-act-who { background: var(--accent-soft); color: var(--accent-2); font-weight: 600; }
+    .mr-act-when { background: var(--panel); border: 1px solid var(--rule-2); color: var(--ink-2); }
+    .mr-doc { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 6px; cursor: pointer; color: var(--ink-2); }
+    .mr-doc:hover { background: var(--bg-2); color: var(--ink); }
+    .mr-doc-ext { font-family: var(--mono); font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 2px 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent-2); min-width: 34px; text-align: center; flex: 0 0 auto; }
+    .mr-doc-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mr-doc-dl { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--accent-2); text-decoration: none; flex: 0 0 auto; }
+    .mr-doc-dl:hover { color: var(--accent); }
+    .mr-tr { display: flex; align-items: center; gap: 12px; border: 1px solid var(--rule-2); border-radius: 10px; padding: 12px 14px; background: var(--bg-2); }
+    .mr-tr-txt { font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
+    .mr-tr a { color: var(--accent-2); font-family: var(--mono); font-size: 11.5px; text-decoration: none; white-space: nowrap; }
+    .mr-tr a:hover { color: var(--accent); text-decoration: underline; }
+    .mr-note { font-size: 12.5px; color: var(--muted); font-family: var(--mono); padding: 24px 4px; line-height: 1.7; }
+    .mr-empty { font-size: 12.5px; color: var(--muted); padding: 6px 0 2px; }
+  `;
+
+  const frame = (inner) => (
+    <div className="mr">
+      <style>{css}</style>
+      <button className="mr-back" onClick={onBack}>← {groupName || committee}</button>
+      <div className="mr-eye">Meeting report · {committee}</div>
+      <h2 className="mr-title">{groupName || committee} — {date}</h2>
+      {inner}
+    </div>
+  );
+
+  if (loading) return frame(<div className="mr-note">Loading the meeting report…</div>);
+  if (error) {
+    const low = error.toLowerCase();
+    return frame(
+      <div className="mr-note">
+        {low.includes("failed to fetch") || low.includes("networkerror")
+          ? "No report loaded — open via http://localhost, not file://."
+          : error.includes("404")
+          ? "No report for this meeting yet. Reports are written from the "
+            + "recording, so a meeting that was not recorded will never have "
+            + "one; a recorded meeting gets its report in the 7:30 PM run."
+          : `Could not load the report. (${error})`}
+      </div>
+    );
+  }
+  if (!data) return null;
+
+  const src = data.source || {};
+  const takeaways = data.main_takeaways || [];
+  const agenda = data.agenda || [];
+  const debates = data.debates || [];
+  const votes = data.voting_outcomes || [];
+  const docs = data.documents || [];
+  const actions = data.action_items || [];
+
+  const resultClass = (r) => {
+    const s = (r || "").toLowerCase();
+    if (s.includes("approv") || s.includes("pass")) return "ok";
+    if (s.includes("reject") || s.includes("fail")) return "no";
+    return "mid";
+  };
+  const empty = (what) => <div className="mr-empty">Nothing recorded for {what}.</div>;
+
+  return frame(
+    <>
+      <div className="mr-meta">
+        {data.meeting_time && <span><b>Start</b> {data.meeting_time}</span>}
+        {src.audio_duration && <span><b>Recording</b> {src.audio_duration}</span>}
+        {data.chair && <span><b>Chair</b> {data.chair}</span>}
+        {data.vice_chair && <span><b>Vice chair</b> {data.vice_chair}</span>}
+        {data.calendar_url && <span><a href={data.calendar_url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-2)", textDecoration: "none" }}>ercot.com ↗</a></span>}
+      </div>
+
+      <div className="mr-nav">
+        {MR_SECTIONS.map(([id, label]) => (
+          <a key={id} href={`#mr-${id}`} onClick={(e) => {
+            e.preventDefault();
+            const el = document.getElementById(`mr-${id}`);
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}>{label}</a>
+        ))}
+      </div>
+
+      <div className="mr-h" id="mr-takeaways">Main takeaways</div>
+      {takeaways.length
+        ? <ol className="mr-take">{takeaways.map((t, i) => <li key={i}>{t}</li>)}</ol>
+        : empty("takeaways")}
+
+      <div className="mr-h" id="mr-agenda">Agenda</div>
+      {agenda.length ? agenda.map((a, i) => (
+        <div className="mr-item" key={i}>
+          <div className="mr-item-hd">
+            {a.item && <span className="mr-num">{a.item}</span>}
+            <span className="mr-item-t">{a.title || "Untitled item"}</span>
+            {a.presenter && <span className="mr-who">{a.presenter}</span>}
+          </div>
+          {a.summary && <div className="mr-body">{a.summary}</div>}
+        </div>
+      )) : empty("the agenda")}
+
+      <div className="mr-h" id="mr-debates">Debates & comments</div>
+      {debates.length ? debates.map((d, i) => (
+        <div className="mr-item" key={i}>
+          <div className="mr-item-hd"><span className="mr-item-t">{d.topic || "Discussion"}</span></div>
+          {d.summary && <div className="mr-body">{d.summary}</div>}
+          {(d.positions || []).length > 0 && (
+            <ul className="mr-pos">
+              {d.positions.map((p, j) => (
+                <li key={j}><b>{mrSpeaker(p)}</b> — {p.position}</li>
+              ))}
+            </ul>
+          )}
+          {d.outcome && <div className="mr-out">Outcome · {d.outcome}</div>}
+        </div>
+      )) : empty("debates")}
+
+      <div className="mr-h" id="mr-votes">Voting outcomes</div>
+      {votes.length ? (
+        <table className="mr-tbl">
+          <colgroup>
+            <col className="c-item" /><col className="c-motion" />
+            <col className="c-result" /><col className="c-tally" />
+          </colgroup>
+          <thead><tr><th>Item</th><th>Motion</th><th>Result</th><th>Tally</th></tr></thead>
+          <tbody>
+            {votes.map((v, i) => (
+              <tr key={i}>
+                <td className="i">{v.item || "—"}</td>
+                <td>{v.motion || "—"}{v.notes ? <div className="mr-vnote">{v.notes}</div> : null}</td>
+                <td><span className={`mr-res ${resultClass(v.result)}`}>{v.result || "not stated"}</span></td>
+                <td>{v.tally || "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : empty("votes")}
+
+      {actions.length > 0 && (
+        <>
+          <div className="mr-h">Action items</div>
+          <div className="mr-acts">
+            {actions.map((a, i) => (
+              <div className="mr-act" key={i}>
+                <div className="mr-act-what">{a.what || "—"}</div>
+                {(a.who || a.when) && (
+                  <div className="mr-act-meta">
+                    {a.who && <span className="mr-act-who">{a.who}</span>}
+                    {a.when && <span className="mr-act-when">{a.when}</span>}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="mr-h" id="mr-docs">Documents</div>
+      {docs.length ? docs.map(d => (
+        <div className="mr-doc" key={d.file} title={d.file}
+             onClick={() => onDocClick && onDocClick(committee, date, d.file)}>
+          <span className="mr-doc-ext">{d.ext || "?"}</span>
+          <span className="mr-doc-name">{d.title || d.file}</span>
+          <a className="mr-doc-dl" href={d.download_url} download
+             onClick={(e) => e.stopPropagation()}>download ↓</a>
+        </div>
+      )) : empty("documents")}
+
+      <div className="mr-h" id="mr-transcript">Transcript</div>
+      {data.transcript && data.transcript.url ? (
+        <div className="mr-tr">
+          <div className="mr-tr-txt">
+            The full machine transcript this report was written from
+            {src.audio_duration ? `, ${src.audio_duration} of audio` : ""}
+            {src.word_count ? ` and ${src.word_count.toLocaleString()} words` : ""}, with a
+            timestamp on every line.
+          </div>
+          <a href={data.transcript.url} target="_blank" rel="noopener noreferrer">open transcript ↗</a>
+        </div>
+      ) : empty("the transcript")}
+    </>
+  );
+}
+
+window.MeetingTracksReportHome = MeetingTracksReportHome;

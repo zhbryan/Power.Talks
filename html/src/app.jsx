@@ -47,6 +47,7 @@ function App() {
   const [activeMeetingGroupName, setActiveMeetingGroupName] = React.useState("");
   const [activeMeetingDate, setActiveMeetingDate] = React.useState(null);     // focused meeting
   const [activeMeetingDoc, setActiveMeetingDoc] = React.useState(null);       // { committee, date, file }
+  const [activeMeetingReport, setActiveMeetingReport] = React.useState(null); // { committee, date }
   const [activeNprr, setActiveNprr] = React.useState(null);
   const [activeCopmgrr, setActiveCopmgrr] = React.useState(null);
   const [activePgrr, setActivePgrr] = React.useState(null);
@@ -104,10 +105,23 @@ function App() {
   const onMeetingGroupClick = (committee, name) => {
     setActiveMeetingGroup(committee); setActiveMeetingGroupName(name || committee);
     setActiveMeetingDoc(null); setActiveMeetingDate(null);
+    setActiveMeetingReport(null);
     setRightOpen(true);
   };
   const onMeetingDocClick = (committee, date, file) => {
     setActiveMeetingDoc({ committee, date, file }); setActiveMeetingDate(date);
+    setRightOpen(true);
+  };
+
+  const onMeetingReportClick = (committee, date) => {
+    setActiveSection("meeting-tracks");
+    setActiveMeetingReport({ committee, date });
+    setActiveMeetingDoc(null);
+    setActiveMeetingDate(date);
+    if (activeMeetingGroup !== committee) {
+      setActiveMeetingGroup(committee);
+      setActiveMeetingGroupName(committee);
+    }
     setRightOpen(true);
   };
 
@@ -129,6 +143,7 @@ function App() {
     detailLabel = item ? `${item.code} · ${item.name}` : activePaperCode;
   } else if (activeSection === "meeting-tracks") {
     detailLabel = activeMeetingDoc ? activeMeetingDoc.file
+      : activeMeetingReport ? `${activeMeetingReport.committee} ${activeMeetingReport.date} · report`
       : activeMeetingGroupName || "";
   } else if (activeSection === "gallery") {
     detailLabel = activeGalleryChart || (activeGalleryKeyword ? activeGalleryKeyword.term : "");
@@ -291,8 +306,10 @@ function App() {
                 : activeSection === "meeting-tracks"
                 ? (activeMeetingDoc
                     ? <MeetingTracksItemHome {...activeMeetingDoc} groupName={activeMeetingGroupName} onBack={() => setActiveMeetingDoc(null)}/>
+                    : activeMeetingReport
+                    ? <MeetingTracksReportHome committee={activeMeetingReport.committee} date={activeMeetingReport.date} groupName={activeMeetingGroupName} onBack={() => setActiveMeetingReport(null)} onDocClick={onMeetingDocClick}/>
                     : activeMeetingGroup
-                    ? <MeetingTracksGroupHome committee={activeMeetingGroup} groupName={activeMeetingGroupName} onBack={() => { setActiveMeetingGroup(null); setActiveMeetingDate(null); }} onDocClick={onMeetingDocClick} onMeetingFocus={setActiveMeetingDate}/>
+                    ? <MeetingTracksGroupHome committee={activeMeetingGroup} groupName={activeMeetingGroupName} onBack={() => { setActiveMeetingGroup(null); setActiveMeetingDate(null); }} onReportClick={onMeetingReportClick}/>
                     : <MeetingTracksOrgChart onGroupClick={onMeetingGroupClick}/>)
                 : activeSection === "stats-illustrated"
                 ? <StatsIllustratorHome
@@ -351,6 +368,7 @@ function App() {
         onRunPrompt={onRunPrompt}
         onArtifactClick={onArtifactClick}
         onChartTopic={setChartTopic}
+        onReportClick={onMeetingReportClick}
         context={{ section: activeSection, code: activePaperCode, meetingGroup: activeMeetingGroup, meetingGroupName: activeMeetingGroupName, meetingDate: activeMeetingDate, meetingDoc: activeMeetingDoc, nprr: activeNprr, copmgrr: activeCopmgrr, pgrr: activePgrr, scr: activeScr, nogrr: activeNogrr, rmgrr: activeRmgrr, ruleDoc: activeRuleDoc,
                    galleryKeyword: activeGalleryKeyword, galleryChart: activeGalleryChart }}
       />

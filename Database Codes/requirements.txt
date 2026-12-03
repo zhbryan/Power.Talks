@@ -5,3 +5,12 @@ python-docx
 python-pptx
 pdfplumber
 schedule
+
+# Meeting transcription (transcribe_meeting.py). av<16 is required: PyAV 16
+# dropped the metadata_errors argument faster-whisper still passes, and the
+# newest PyAV fails on the first file it opens. The nvidia wheels are the CUDA
+# runtime for the GPU path; without them it falls back to a much slower CPU run.
+faster-whisper
+av<16
+nvidia-cublas-cu12
+nvidia-cudnn-cu12>=9,<10
