@@ -6,6 +6,10 @@ and registers a Windows scheduled task per meeting that runs webex_recorder.py
 a few minutes before it starts. Each recording lands in that meeting's dated
 folder under ERCOT.STKHDR.MEETS/<COMMITTEE>/<YYYY-MM-DD>/.
 
+Board-level meetings (Board of Directors, F&A, HR&G, T&S) are deliberately
+left out: ERCOT webcasts those through Swagit and never posts Webex details for
+them, so daily_ercot_board_webcast_check.py takes the archived webcast instead.
+
 The calendar log is a moving target -- ERCOT posts Webex numbers and passwords
 close to the date, adds meetings and cancels others -- so this is meant to run
 every day after the logger. It is idempotent: tasks are rewritten (/f) on each
@@ -54,6 +58,7 @@ PY = sys.executable
 
 sys.path.insert(0, str(HERE))
 import webex_recorder as wr  # noqa: E402  (same folder, used for the shared rules)
+import download_ercot_board_webcast as bw  # noqa: E402  (which bodies are webcast)
 
 
 # ─── READING THE LOG ─────────────────────────────────────────────────────────
@@ -188,7 +193,10 @@ def main() -> int:
                     help="print only the counts (used by the daily task)")
     # PUCT open meetings are already captured by the separate
     # PUCT_OpenMeeting_Daily_Download task, which pulls the official
-    # AdminMonitor VOD -- a better source than a Webex guest join.
+    # AdminMonitor VOD -- a better source than a Webex guest join. ERCOT's own
+    # board-level meetings are skipped for the same reason (see the loop
+    # below), but by title rather than by committee, so they need no entry
+    # here: their titles carry no acronym and committee_for() cannot name them.
     ap.add_argument("--exclude", action="append", default=None,
                     metavar="COMMITTEE",
                     help="committee to leave alone (default: PUCT); repeatable")
@@ -242,6 +250,14 @@ def main() -> int:
             reason = "cancelled"
         elif m.get("webcast_url"):
             reason = "webcast by ERCOT"
+        elif bw.board_committee(title):
+            # ERCOT's Board and its standing committees are webcast by Swagit
+            # and never put on Webex -- no meeting number, no password, ever.
+            # Scheduling them only woke the machine to log a skip, five times
+            # a quarter. "Power.Talks Board Webcasts" takes the archived
+            # webcast instead, which is the only thing that exists.
+            reason = ("board-level: webcast by Swagit, taken by "
+                      "the Power.Talks Board Webcasts task")
         elif hhmm is None:
             reason = "no start time posted"
         else:

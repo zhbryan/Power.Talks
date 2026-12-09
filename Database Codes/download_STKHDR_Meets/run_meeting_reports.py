@@ -52,7 +52,7 @@ LOG_DIR = MEETS_ROOT / "_report_log"
 INDEX = MEETS_ROOT / "_reports.json"
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-SKIP_DIRS = {"_calendar_log", "_report_log", "_unfiled", "PUCT"}
+SKIP_DIRS = {"_calendar_log", "_report_log", "_webcast_log", "_unfiled", "PUCT"}
 
 import transcribe_meeting as T          # noqa: E402
 import gen_meeting_report as R          # noqa: E402
