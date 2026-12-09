@@ -49,6 +49,10 @@ Runs the full pipeline end-to-end for both tracks and rebuilds the web page:
 
   BUILD
     9. rebuild    — patch the standalone Power.Talks home page bundle
+    10. charttopics— re-measure the chart catalogue against the schema and
+                    rewrite "Design Documents/Chart Topics.md" plus
+                    html/api/chart_topics.json (the website's charting-topic
+                    panel). Last, so it sees everything loaded above.
 
 Each step runs as its own subprocess with the correct working directory so the
 scripts' relative imports and paths resolve. A failing step is logged and the
@@ -61,6 +65,17 @@ Usage:
     py -3 "Database Codes/run_routine.py" --only market  # market rules only
     py -3 "Database Codes/run_routine.py" --only stkhdr  # stakeholder only
     py -3 "Database Codes/run_routine.py" --skip-download # reprocess/rebuild only
+
+Two scheduled tasks share this driver, each with a subscription window to
+itself (the plan allows a window per ~5 hours, and until 2026-12-09 only one a
+day was ever used):
+
+    01:00  "Power.Talks Daily Refresh"  --skip-backfill   ~2.2 h, incremental
+    08:00  "Power.Talks Backfills"      --only backfill    archive catch-up
+
+The split exists because the backfills were 2.67 h of a 4.89 h night inside a
+five-hour window -- five minutes of slack, and any late interactive session ate
+it. See the comment at the top of build_steps().
 
 Scope is incremental by default (the downloaders only crawl the current year and
 skip files already on disk; profiles/summaries only rebuild what changed). For a
@@ -96,6 +111,32 @@ def _mkt(sub, script):
 # imports gen_stkhdr_profiles).
 def build_steps(args):
     steps = []
+
+    # Which families of step this run may queue.
+    #
+    # The four BACKFILL passes are AI catch-up work on the historical archive,
+    # not part of the nightly incremental refresh, and they select independently
+    # of the two tracks so they can be given a subscription window of their own.
+    # Measured 2026-12-08: the backfills were 2.67 h of a 4.89 h night, against
+    # a five-hour window opened at 01:00 -- about five minutes of slack, which
+    # is why a late-night interactive session starves the routine. Splitting
+    # them out puts the night at ~2.2 h and spends the 06:00-18:30 window that
+    # no AI task touches, roughly doubling daily backfill throughput at no cost.
+    #
+    #   --only backfill   the 08:00 "Power.Talks Backfills" task: the four
+    #                     BACKFILL passes and nothing else
+    #   --skip-backfill   the 01:00 nightly routine: everything else
+    #
+    # Neither flag changes what the passes do. Both are resumable per document
+    # and exit without writing on a spent window, so the two tasks can overlap
+    # or be run by hand in any order without double-spending a call.
+    do_market = args.only in (None, "market")
+    do_stkhdr = args.only in (None, "stkhdr")
+    do_backfill = (args.only in (None, "backfill")
+                   and not args.skip_backfill and not args.no_ai)
+    # Hoisted out of the stkhdr block: the two meeting-document backfill passes
+    # live below it now and still need the folder.
+    stk = os.path.join(DB, "download_STKHDR_Meets")
 
     # 1. ERCOT Public API -- market data FIRST.
     #
@@ -159,7 +200,7 @@ def build_steps(args):
                       PROJECT_ROOT))
 
 
-    if args.only in (None, "market"):
+    if do_market:
         # 1. Download
         if not args.skip_download:
             for c in MKT_CATS:
@@ -204,7 +245,7 @@ def build_steps(args):
     #      none), then the per-document reports, which are filled a slice at a
     #      time. Nothing is written for a failed call, so whatever is left over
     #      is simply picked up by the next night.
-    if args.backfill_budget > 0 and not args.no_ai:
+    if do_backfill and args.backfill_budget > 0:
         for cat in ("NPRR", "NOGRR", "PGRR", "RMGRR", "SCR", "COPMGRR"):
             steps.append((f"BACKFILL key debates {cat}",
                           [os.path.join(DB, "summarize_MKT_Rules",
@@ -216,8 +257,7 @@ def build_steps(args):
                        "--ai", "--budget", str(args.backfill_budget)],
                       PROJECT_ROOT))
 
-    if args.only in (None, "stkhdr"):
-        stk = os.path.join(DB, "download_STKHDR_Meets")
+    if do_stkhdr:
         # 5. Download
         if not args.skip_download:
             steps.append(("STKHDR download (all committees)",
@@ -273,35 +313,36 @@ def build_steps(args):
                        "--create", "--quiet"],
                       stk))
 
-        # 6c/6d. Executive summaries for meeting documents, split by era and by
-        #     model. 32,887 readable documents is too many for one tier: Opus in
-        #     lean mode costs $0.0501 a call, Haiku $0.00093 -- 54x less -- so
-        #     the archive runs on Haiku (the whole of it in roughly a month at
-        #     1,000 calls a night) and the current year, the part anyone
-        #     actually opens, runs on Opus.
-        #
-        #     The archive pass goes FIRST on purpose. If an earlier Opus step
-        #     has eaten the subscription window, whatever is left should go to
-        #     the cheap pass that clears thousands of documents, not to the
-        #     expensive one that clears forty. Both resume per document and both
-        #     exit 2 without writing anything on a spent window, so a bad night
-        #     costs a night and nothing else.
-        if not args.no_ai and args.meeting_doc_budget > 0:
-            steps.append((f"BACKFILL meeting documents, archive (haiku, "
-                          f"{args.meeting_doc_budget})",
-                          [os.path.join(stk, "gen_stkhdr_doc_summaries.py"),
-                           "--ai", "--model", "haiku",
-                           "--until", f"{datetime.now().year - 1}-12-31",
-                           "--budget", str(args.meeting_doc_budget)],
-                          PROJECT_ROOT))
-        if not args.no_ai and args.meeting_doc_live_budget > 0:
-            steps.append((f"BACKFILL meeting documents, current year (opus, "
-                          f"{args.meeting_doc_live_budget})",
-                          [os.path.join(stk, "gen_stkhdr_doc_summaries.py"),
-                           "--ai", "--model", "opus",
-                           "--since", f"{datetime.now().year}-01-01",
-                           "--budget", str(args.meeting_doc_live_budget)],
-                          PROJECT_ROOT))
+
+    # 6c/6d. Executive summaries for meeting documents, split by era and by
+    #     model. 32,887 readable documents is too many for one tier: Opus in
+    #     lean mode costs $0.0501 a call, Haiku $0.00093 -- 54x less -- so
+    #     the archive runs on Haiku (the whole of it in roughly a month at
+    #     1,000 calls a night) and the current year, the part anyone
+    #     actually opens, runs on Opus.
+    #
+    #     The archive pass goes FIRST on purpose. If an earlier Opus step
+    #     has eaten the subscription window, whatever is left should go to
+    #     the cheap pass that clears thousands of documents, not to the
+    #     expensive one that clears forty. Both resume per document and both
+    #     exit 2 without writing anything on a spent window, so a bad night
+    #     costs a night and nothing else.
+    if do_backfill and args.meeting_doc_budget > 0:
+        steps.append((f"BACKFILL meeting documents, archive (haiku, "
+                      f"{args.meeting_doc_budget})",
+                      [os.path.join(stk, "gen_stkhdr_doc_summaries.py"),
+                       "--ai", "--model", "haiku",
+                       "--until", f"{datetime.now().year - 1}-12-31",
+                       "--budget", str(args.meeting_doc_budget)],
+                      PROJECT_ROOT))
+    if do_backfill and args.meeting_doc_live_budget > 0:
+        steps.append((f"BACKFILL meeting documents, current year (opus, "
+                      f"{args.meeting_doc_live_budget})",
+                      [os.path.join(stk, "gen_stkhdr_doc_summaries.py"),
+                       "--ai", "--model", "opus",
+                       "--since", f"{datetime.now().year}-01-01",
+                       "--budget", str(args.meeting_doc_live_budget)],
+                      PROJECT_ROOT))
 
     # 8e. Reference: refresh the ERCOT glossary doc from ercot.com/glossary
     #     (full run only; independent of the market/stkhdr/API tracks). Writes
@@ -394,6 +435,33 @@ def build_steps(args):
                       [os.path.join(HTML, "rebuild_standalone.py")],
                       HTML))
 
+    # 10. Chart topics — re-measure the chart catalogue against the schema and
+    #     rewrite both of its outputs (the design document and the JSON the
+    #     website's "Available Charting Topics" panel reads).
+    #
+    #     Runs AFTER the rebuild, last of all: it measures the tables every
+    #     step above has just loaded, so an earlier slot would publish last
+    #     night's coverage. It is safe there because the panel reads
+    #     html/api/chart_topics.json at request time, not from the bundle the
+    #     rebuild produces — nothing above consumes what this writes.
+    #
+    #     Nothing scheduled this until 2026-12-05, and a catalogue whose whole
+    #     point is being re-measured went stale exactly as its own header warns:
+    #     the published JSON still offered a topic against
+    #     np4_196_m_dam_price_corrections months after that table was renamed
+    #     out of the schema. Costs ~8 min, nearly all of it COUNT(DISTINCT)
+    #     over the big archives.
+    #
+    #     Left out of --only backfill: it measures the chart catalogue against
+    #     the database schema, and an AI document-summary pass cannot change
+    #     either one. The two steps above it are kept in that mode on purpose,
+    #     because together they cost ~60 s and they publish what the 08:00
+    #     backfill just wrote instead of leaving it unseen until 01:00.
+    if not args.no_chart_topics and args.only != "backfill":
+        steps.append(("CHART TOPICS re-measure catalogue",
+                      [os.path.join(DB, "gen_chart_topics.py")],
+                      PROJECT_ROOT))
+
     return steps
 
 
@@ -414,8 +482,17 @@ def run(logf):
         logf.flush()
 
     parser = argparse.ArgumentParser(description="Power.Talks refresh routine")
-    parser.add_argument("--only", choices=["market", "stkhdr"],
-                        help="run only one track (default: both)")
+    parser.add_argument("--only", choices=["market", "stkhdr", "backfill"],
+                        help="run only one track (default: all). 'backfill' is "
+                             "the four archive catch-up passes on their own, "
+                             "for the 08:00 task that owns a subscription "
+                             "window of its own")
+    parser.add_argument("--skip-backfill", action="store_true",
+                        help="leave out the four BACKFILL passes -- the "
+                             "nightly 01:00 routine's flag, since those run at "
+                             "08:00 under --only backfill. Measured 2.67 h of "
+                             "a 4.89 h night, so dropping them restores the "
+                             "slack the 01:00 window did not have.")
     parser.add_argument("--skip-download", action="store_true",
                         help="reprocess/rebuild from documents already on disk")
     parser.add_argument("--no-rebuild", action="store_true",
@@ -450,6 +527,8 @@ def run(logf):
                              "first if a night ends on a spent window.")
     parser.add_argument("--no-study-index", action="store_true",
                         help="skip the study-index rebuild")
+    parser.add_argument("--no-chart-topics", action="store_true",
+                        help="skip re-measuring the chart-topic catalogue")
     args = parser.parse_args()
 
     steps = build_steps(args)
@@ -461,8 +540,11 @@ def run(logf):
          + ("  [skip-download]" if args.skip_download else "")
          + ("  [no-rebuild]" if args.no_rebuild else "")
          + ("  [no-ai: API cost suspended]" if args.no_ai else "")
+         + ("  [skip-backfill]" if args.skip_backfill else "")
          + (f"  [backfill budget={args.backfill_budget}]"
-            if args.backfill_budget > 0 and not args.no_ai else "  [no backfill]"))
+            if (args.backfill_budget > 0 and not args.no_ai
+                and not args.skip_backfill and args.only != "market"
+                and args.only != "stkhdr") else "  [no backfill]"))
     emit("=" * 72)
 
     results = []
