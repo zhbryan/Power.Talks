@@ -64,7 +64,33 @@ BASE_URL = "https://www.ercot.com"
 COMMITTEES = {
     # ── Board ──────────────────────────────────────────────────────────────────
     "BOARD":   {"url": f"{BASE_URL}/committees/board",                  "slug": r"-Board-of-Directors-Meeting",           "year_start": 2002},
-    "FA":      {"url": f"{BASE_URL}/committees/board/finance_audit",    "slug": r"-Finance-_-Audit-Committee",            "year_start": 2004},
+    # Commit+ee, not Committee: ERCOT misspelled their own 2026-12-07 URL as
+    # "-Finance-_-Audit-Commitee" (one t). The slug is compiled as a regex, so
+    # one quantifier covers both spellings. Without it that meeting's documents
+    # were never downloaded, no profile was built, and its summary report had to
+    # rest on the audio alone -- the committee's full name on the page read "FA".
+    #
+    # KNOWN GAP, bigger than the typo. Measured 2026-12-09 against the live FA
+    # year pages: 214 distinct calendar links, of which this slug matches 30.
+    # ERCOT has renamed the committee's URL at least five times, and only the
+    # first form is matched here:
+    #     -Finance-_-Audit-Committee          2023-2026   (this slug)
+    #     -Finance-and-Audit-Committee        2005-2016
+    #     -Finance-_amp_-Audit-Committee      2017-2022
+    #     -Finance-_amp_amp_-Audit-Committee  2004
+    #     -Finance-_-Audit-Commitee           2026-12-07  (the typo above)
+    # plus ~30 links that never say "Committee" at all: ERCOT-Finance-_amp_-
+    # Audit, Urgent-Finance-_amp_-Audit, Finance-_amp_-Audit-Meeting, and one
+    # "Finanace" misspelling in 2004.
+    #     r"-Finance-(?:_amp_amp_|_amp_|_|and)-Audit"
+    # matches 203 of the 214 and is the obvious replacement. It is deliberately
+    # NOT applied: SINCE_YEAR above means a routine run only crawls the current
+    # year, so widening this changes nothing until someone sets SINCE_YEAR=None
+    # for a backfill -- and that backfill would then pull roughly 170 meetings
+    # of documents in one go. Decide that as its own job, not as a side effect
+    # of fixing a typo. The same audit has not been done for the other 33
+    # committees.
+    "FA":      {"url": f"{BASE_URL}/committees/board/finance_audit",    "slug": r"-Finance-_-Audit-Commit+ee",            "year_start": 2004},
     "HRG":     {"url": f"{BASE_URL}/committees/board/hr_governance",    "slug": r"-HR-_-Governance-Committee",            "year_start": 2002},
     "TS":      {"url": f"{BASE_URL}/committees/board/tech-security",    "slug": r"-Technology-_-Security-Committee",      "year_start": 2023},
     # ── TAC ────────────────────────────────────────────────────────────────────
