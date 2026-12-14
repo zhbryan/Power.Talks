@@ -13,7 +13,7 @@ Creates a structured JSON profile file for a specific ERCOT stakeholder committe
 
 This skill applies to all in-scope committees listed in `ERCOT Stakeholder Meetings Links.md`. Use the exact abbreviations from that file:
 
-`Board` · `FA` · `HRG` · `TS` · `TAC` · `LLWG` · `CFSG` · `RTCBTF` · `PRS` · `RMS` · `TDTMS` · `RMTTF` · `ROS` · `IBRWG` · `BSWG` · `DWG` · `MWG` · `NDSWG` · `OWG` · `OTWG` · `PDCWG` · `PLWG` · `SPWG` · `SSWG` · `VPWG` · `WMS` · `CMWG` · `DSWG` · `SAWG` · `WMWG` · `IBRTF`
+`Board` · `FA` · `HR` · `TS` · `TAC` · `LLWG` · `CFSG` · `RTCBTF` · `PRS` · `RMS` · `TDTMS` · `RMTTF` · `ROS` · `IBRWG` · `BSWG` · `DWG` · `MWG` · `NDSWG` · `OWG` · `OTWG` · `PDCWG` · `PLWG` · `SPWG` · `SSWG` · `VPWG` · `WMS` · `CMWG` · `DSWG` · `SAWG` · `WMWG` · `IBRTF`
 
 ## Input
 
@@ -237,7 +237,7 @@ that the group uses ERCOT market-segment voting. Working groups that are advisor
 
 ### Board voting parties — update scheme
 
-The Board and its committees (`BOARD`, `FA`, `HRG`, `TS`) are **not**
+The Board and its committees (`BOARD`, `FA`, `HR`, `TS`) are **not**
 market-segment bodies, so their `voting_parties` are the **named directors**, not
 segments. Maintain them from the live ERCOT pages:
 

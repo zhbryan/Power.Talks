@@ -52,7 +52,7 @@ TOPIC_SKIP = re.compile(r"antitrust|agenda review|adjourn|other business|"
 C = {
  "BOARD": ("Board of Directors", "Bill Flores", "Peggy Heeg", "board", None),
  "FA":    ("Finance and Audit Committee", "Christopher Krummel", None, "board", "Board"),
- "HRG":   ("HR and Governance Committee", "Peggy Heeg", None, "board", "Board"),
+ "HR":    ("HR and Governance Committee", "Peggy Heeg", None, "board", "Board"),
  "TS":    ("Technology and Security Committee", "John Swainson", None, "board", "Board"),
  "TAC":   ("Technical Advisory Committee", "Caitlin Smith", "Martha Henson", "segment", "Board"),
  "PRS":   ("Protocol Revision Subcommittee", "Diana Coleman", "Eric Blakey", "segment", "TAC"),
@@ -87,7 +87,7 @@ C = {
 
 CAL_SLUG = {  # calendar URL slug per committee (best-effort, base form)
  "BOARD":"Board-of-Directors-Meeting", "FA":"Finance-_-Audit-Committee",
- "HRG":"HR-_-Governance-Committee", "TS":"Technology-_-Security-Committee",
+ "HR":"HR-_-Governance-Committee", "TS":"Technology-_-Security-Committee",
  "TAC":"TAC-Meeting", "TXSET":"Texas-SET_LP-Meeting", "TXSETLP":"Texas-SET_LP-Meeting",
 }
 
@@ -108,7 +108,7 @@ BOARD_MEMBERS = {
               "Julie England", "Christopher A. Krummel", "Kathleen McAllister",
               "Bill Mohl", "John Swainson"],
     "FA":  ["Christopher A. Krummel (Chair)", "Benjamin Barkley", "Julie England", "Bill Mohl"],
-    "HRG": ["Peggy Heeg (Chair)", "Benjamin Barkley", "Christopher A. Krummel", "Kathleen McAllister"],
+    "HR": ["Peggy Heeg (Chair)", "Benjamin Barkley", "Christopher A. Krummel", "Kathleen McAllister"],
     "TS":  ["John Swainson (Chair)", "Linda Capuano", "Julie England", "Bill Mohl"],
 }
 # Ex officio (sit on the Board but the President/CEO and PUCT Chair are non-voting).

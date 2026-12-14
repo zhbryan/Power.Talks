@@ -26,7 +26,7 @@ The script covers 34 committees across these groups:
 
 | Group | Committees |
 |-------|-----------|
-| Board | BOARD, FA, HRG, TS |
+| Board | BOARD, FA, HR, TS |
 | TAC | TAC, LLWG, CFSG, RTCBTF |
 | Subcommittees | PRS, RMS, TDTMS, TXSETLP, RMTTF, ROS, WMS |
 | ROS working groups | BSWG, DWG, IBRWG, MWG, NDSWG, OWG, OTWG, PDCWG, PLWG, SPWG, SSWG, VPWG |
@@ -342,7 +342,7 @@ For the full in-scope committee list see `ERCOT Stakeholder Meetings Links.md`. 
 |--------|----------|------------|--------------|
 | `BOARD` | `/committees/board` | `-Board-of-Directors-Meeting` | `2002` |
 | `FA` | `/committees/board/finance_audit` | `-Finance-_-Audit-Committee` | `2004` |
-| `HRG` | `/committees/board/hr_governance` | `-HR-_-Governance-Committee` | `2002` |
+| `HR` | `/committees/board/hr_governance` | `-HR-_-Governance-Committee` | `2002` |
 | `TS` | `/committees/board/tech-security` | `-Technology-_-Security-Committee` | `2023` |
 
 ### TAC and sub-groups

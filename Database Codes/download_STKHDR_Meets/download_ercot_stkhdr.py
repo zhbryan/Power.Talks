@@ -91,7 +91,7 @@ COMMITTEES = {
     # of fixing a typo. The same audit has not been done for the other 33
     # committees.
     "FA":      {"url": f"{BASE_URL}/committees/board/finance_audit",    "slug": r"-Finance-_-Audit-Commit+ee",            "year_start": 2004},
-    "HRG":     {"url": f"{BASE_URL}/committees/board/hr_governance",    "slug": r"-HR-_-Governance-Committee",            "year_start": 2002},
+    "HR":      {"url": f"{BASE_URL}/committees/board/hr_governance",    "slug": r"-HR-_-Governance-Committee",            "year_start": 2002},
     "TS":      {"url": f"{BASE_URL}/committees/board/tech-security",    "slug": r"-Technology-_-Security-Committee",      "year_start": 2023},
     # ── TAC ────────────────────────────────────────────────────────────────────
     "TAC":     {"url": f"{BASE_URL}/committees/tac",                    "slug": r"(?:-TAC-Meeting|-Special-TAC-Meeting)", "year_start": 2002},

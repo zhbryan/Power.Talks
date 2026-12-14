@@ -143,7 +143,7 @@ The groups confirmed in-scope after Step 0 evaluation. **Treat this list as a sn
 |---|---|---|---|---|---|
 | 1 | **Board** | Board of Directors | `ercot.com/committees/board/YEAR` | 2002–present | `ERCOT_Board_Meetings_YYYY_YYYY.xlsx` |
 | 1a | **F&A** | Finance and Audit Committee | `ercot.com/committees/board/finance_audit/YEAR` | 2004–present | `ERCOT_FA_Meetings_YYYY_YYYY.xlsx` |
-| 1b | **HR&G** | HR and Governance Committee | `ercot.com/committees/board/hr_governance/YEAR` | 2002–present | `ERCOT_HRG_Meetings_YYYY_YYYY.xlsx` |
+| 1b | **HR&G** | HR and Governance Committee | `ercot.com/committees/board/hr_governance/YEAR` | 2002–present | `ERCOT_HR_Meetings_YYYY_YYYY.xlsx` |
 | 1c | **T&S** | Technology and Security Committee | `ercot.com/committees/board/tech-security/YEAR` | 2023–present | `ERCOT_TS_Meetings_YYYY_YYYY.xlsx` |
 
 **TAC and sub-groups:**
@@ -918,7 +918,7 @@ ERCOT.STKHDR.MEETS\
 ```
 
 **Rules:**
-- One subfolder per committee abbreviation (use the exact abbreviations from §1: `Board`, `FA`, `HRG`, `TS`, `TAC`, `LLWG`, `CFSG`, `RTCBTF`, `PRS`, `RMS`, `TDTMS`, `RMTTF`, `ROS`, `IBRWG`, `BSWG`, `DWG`, `MWG`, `NDSWG`, `OWG`, `OTWG`, `PDCWG`, `PLWG`, `SPWG`, `SSWG`, `VPWG`, `WMS`, `CMWG`, `DSWG`, `SAWG`, `WMWG`, `IBRTF`).
+- One subfolder per committee abbreviation (use the exact abbreviations from §1: `Board`, `FA`, `HR`, `TS`, `TAC`, `LLWG`, `CFSG`, `RTCBTF`, `PRS`, `RMS`, `TDTMS`, `RMTTF`, `ROS`, `IBRWG`, `BSWG`, `DWG`, `MWG`, `NDSWG`, `OWG`, `OTWG`, `PDCWG`, `PLWG`, `SPWG`, `SSWG`, `VPWG`, `WMS`, `CMWG`, `DSWG`, `SAWG`, `WMWG`, `IBRTF`).
 - One subfolder per meeting date in `YYYY-MM-DD` format. If a meeting spans two consecutive days (e.g. Board), use the **first** day as the folder name.
 - All documents for the same meeting date go into the same `YYYY-MM-DD` folder regardless of document type.
 - Create folders with `os.makedirs(..., exist_ok=True)` — never fail if the folder already exists.

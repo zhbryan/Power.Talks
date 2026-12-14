@@ -83,7 +83,7 @@ FFMPEG = (_WINGET_FFMPEG if os.path.exists(_WINGET_FFMPEG)
 BOARD_BODIES: dict[str, tuple[str, ...]] = {
     "BOARD": ("board of directors",),
     "FA":    ("finance and audit",),
-    "HRG":   ("human resources and governance", "hr and governance"),
+    "HR":    ("human resources and governance", "hr and governance"),
     "TS":    ("technology and security",),
     "RM":    ("reliability and markets",),
     "NOMC":  ("nominating committee",),

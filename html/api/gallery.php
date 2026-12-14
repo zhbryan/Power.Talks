@@ -49,7 +49,7 @@ function group_names(): array {
     $map = [
         'BOARD' => 'ERCOT Board of Directors',
         'FA'    => 'Finance & Audit Committee',
-        'HRG'   => 'Human Resources & Governance Committee',
+        'HR'    => 'Human Resources & Governance Committee',
         'TS'    => 'Technology & Security Committee',
         'TAC'   => 'Technical Advisory Committee',
         'PRS'   => 'Protocol Revisions Subcommittee',
