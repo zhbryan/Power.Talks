@@ -25,10 +25,24 @@ Workshop 4a" carries the TXSETLP group name, and C-T-P does run through
 have created a bogus CTP committee. Here the acronym must BE the name's
 initials, or the name must start with it.
 
+Two sources, because neither alone is complete: the calendar log says what is
+still *active*, and the committee folders say what has ever been *filed*. A
+group whose meetings are all archive never appears on the current calendar.
+
 Outputs:
     Documents Database/ERCOT.STKHDR.MEETS/_committees.json
-        {"generated": …, "committees": {"CIPWG": {"name": …, "first_seen": …,
-                                                  "in_downloader_registry": false}}}
+        {"generated": …, "committees": {"CIPWG": {
+             "name": …, "first_seen": …,
+             "in_downloader_registry": false,   # document pages scraped?
+             "on_calendar": true,               # on the current calendar?
+             "meeting_count": 2,                # date folders on disk
+             "latest_meeting": "2026-12-04"}}}
+
+    This ledger is what the website's Meeting Tracks hierarchy is generated
+    from (html/src/meetingtracks.jsx), so anything missing here is missing a
+    node on the page. That is not hypothetical: the hierarchy used to be a
+    hand-written tree and had drifted to 17 committees with meetings and no
+    node at all.
 
 Usage:
     python committee_registry.py                 # report, create nothing
@@ -123,6 +137,64 @@ def folders_on_disk() -> set[str]:
             if p.is_dir() and not p.name.startswith("_")}
 
 
+DATE_DIR_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def profile_full_name(folder: Path, dates: list[str]) -> str:
+    """ERCOT's own name for a committee, from the newest meeting Profile.json
+    that carries one.
+
+    For a committee the calendar log has never seen, the profiles are the only
+    place its full name is written down: the downloader's COMMITTEES registry
+    stores a URL and a slug but no name.
+    """
+    for date in reversed(dates):
+        for prof in sorted((folder / date / "Quick runs").glob("*Profile.json")):
+            try:
+                data = json.loads(prof.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            name = (data.get("committee_full_name") or "").strip()
+            if name:
+                return name
+    return ""
+
+
+def archive_census() -> dict[str, dict]:
+    """{acronym: {"meeting_count", "latest_meeting", "name"}} for every
+    committee folder that actually holds meetings.
+
+    The calendar log only reaches back as far as the logger has been running,
+    so it cannot see a committee whose meetings are all archive. On 2026-12-13
+    PLWG had 107 meetings on disk and no ledger entry at all -- and because the
+    website's hierarchy is generated from this ledger, the Planning Working
+    Group had no node on the page. Folders are the ground truth for what has
+    been filed; the calendar is the ground truth for what is still active. The
+    ledger has to carry both, or anything historical silently disappears from
+    the site.
+
+    This never creates a folder. A folder here already exists because some
+    earlier deliberate step made it, so recording it invents nothing -- which
+    is why it can be laxer than the strict acronym test above.
+    """
+    out: dict[str, dict] = {}
+    if not MEETS_ROOT.is_dir():
+        return out
+    for folder in sorted(MEETS_ROOT.iterdir()):
+        if not folder.is_dir() or folder.name.startswith("_"):
+            continue
+        dates = sorted(p.name for p in folder.iterdir()
+                       if p.is_dir() and DATE_DIR_RE.match(p.name))
+        if not dates:
+            continue
+        out[folder.name] = {
+            "meeting_count": len(dates),
+            "latest_meeting": dates[-1],
+            "name": profile_full_name(folder, dates),
+        }
+    return out
+
+
 def load_ledger() -> dict:
     if LEDGER.exists():
         try:
@@ -144,6 +216,7 @@ def sync(create: bool = False) -> dict:
     discovered = discover_from_calendar_log()
     registry = downloader_registry()
     on_disk = folders_on_disk()
+    archive = archive_census()
     ledger = load_ledger()
     entries = ledger.get("committees", {})
     today = datetime.now().strftime("%Y-%m-%d")
@@ -156,13 +229,53 @@ def sync(create: bool = False) -> dict:
             recorded.append(acronym)
         else:
             entry["name"] = name
-        entry["in_downloader_registry"] = acronym in registry
         entries[acronym] = entry
         if acronym not in on_disk and create:
             (MEETS_ROOT / acronym).mkdir(parents=True, exist_ok=True)
             created.append(acronym)
 
+    # Everything with meetings on disk belongs in the ledger too, whether or
+    # not the calendar log has ever seen it. A calendar-verified name is
+    # ERCOT's own label, so it always wins; the profile name only fills a gap.
+    archive_only = []
+    for acronym, census in sorted(archive.items()):
+        entry = entries.get(acronym)
+        if entry is None:
+            entry = {"name": census["name"] or acronym, "first_seen": today}
+            recorded.append(acronym)
+            archive_only.append(acronym)
+        elif not (entry.get("name") or "").strip():
+            entry["name"] = census["name"] or acronym
+        entries[acronym] = entry
+
+    # One pass, so every entry carries the same derived fields no matter which
+    # source put it there. These are recomputed rather than accumulated: a
+    # committee that drops off the calendar should stop claiming to be on it.
+    for acronym, entry in entries.items():
+        census = archive.get(acronym)
+        entry["in_downloader_registry"] = acronym in registry
+        entry["on_calendar"] = acronym in discovered
+        entry["meeting_count"] = census["meeting_count"] if census else 0
+        entry["latest_meeting"] = census["latest_meeting"] if census else ""
+
+    # Drop entries with nothing left behind them: no folder, no meetings, and
+    # not on the calendar. Without this the ledger only ever grows, and because
+    # the website's hierarchy is generated from it, a retired or renamed
+    # acronym keeps its node forever -- HRG lingered exactly this way after it
+    # was merged into HR, as a parentless node with no meetings. A committee
+    # that still has a folder is kept even with no meetings: it has been stood
+    # up and simply has not met yet.
+    dropped = sorted(a for a, e in entries.items()
+                     if a not in on_disk and a not in discovered
+                     and not e.get("meeting_count"))
+    for acronym in dropped:
+        del entries[acronym]
+
     result = {
+        "archive_only": archive_only,
+        "dropped": dropped,
+        "with_meetings": sum(1 for e in entries.values()
+                             if e.get("meeting_count")),
         "discovered": discovered,
         "new_folders": created,
         "missing_folders": sorted(set(discovered) - on_disk - set(created)),
@@ -196,6 +309,17 @@ def main() -> int:
     verb = "created" if args.create else "would create"
     print(f"{len(r['discovered'])} committee(s) on ERCOT's calendar; "
           f"{verb} {len(r['new_folders']) or len(r['missing_folders'])} folder(s)")
+    print(f"{r['with_meetings']} committee(s) hold meetings on disk")
+    if r["dropped"]:
+        print("\ndropped from the ledger -- no folder, no meetings, not on the "
+              "calendar (a retired or renamed acronym):")
+        for acronym in r["dropped"]:
+            print(f"    - {acronym}")
+    if r["archive_only"] and not args.quiet:
+        print("\nrecorded from the archive -- meetings on disk but never on "
+              "the calendar log (these had no node on the website):")
+        for acronym in r["archive_only"]:
+            print(f"    + {acronym}")
     for acronym in (r["new_folders"] or r["missing_folders"]):
         print(f"    + {acronym:<9} {r['discovered'][acronym][:60]}")
     if r["not_in_registry"] and not args.quiet:

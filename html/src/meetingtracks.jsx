@@ -1,66 +1,112 @@
 // ERCOT stakeholder meeting process — navigable org chart with meeting records
-const ERCOT_ORG = {
-  id: "BOD",
-  name: "ERCOT Board of Directors",
-  tag: "Board",
-  children: [
-    {
-      id: "TAC",
-      name: "Technical Advisory Committee",
-      tag: "TAC",
-      children: [
-        {
-          id: "ROS",
-          name: "Reliability & Operations Subcommittee",
-          tag: "ROS",
-          children: [
-            { id: "OWG",   name: "Operations Working Group",                 tag: "OWG"   },
-            { id: "PDCWG", name: "Performance, Disturbance & Compliance WG", tag: "PDCWG" },
-            { id: "DWG",   name: "Dynamics Working Group",                   tag: "DWG"   },
-            { id: "NDSWG", name: "Network Data Support WG",                  tag: "NDSWG" },
-            { id: "SAWG",  name: "System Protection WG",                     tag: "SAWG"  },
-          ],
-        },
-        {
-          id: "WMS",
-          name: "Wholesale Market Subcommittee",
-          tag: "WMS",
-          children: [
-            { id: "CMWG",  name: "Congestion Management WG",                 tag: "CMWG"  },
-            { id: "QMWG",  name: "Qualification Methodology WG",             tag: "QMWG"  },
-            { id: "MCWG",  name: "Market Credit WG",                         tag: "MCWG"  },
-            { id: "DSWG",  name: "Demand Side WG",                           tag: "DSWG"  },
-            { id: "SAWG2", name: "Supply Analysis WG",                       tag: "SAWG"  },
-          ],
-        },
-        {
-          id: "RMS",
-          name: "Retail Market Subcommittee",
-          tag: "RMS",
-          children: [
-            { id: "COPS",  name: "Commercial Operations Subcommittee",       tag: "COPS"  },
-            { id: "RMPTF", name: "Retail Market Processes TF",               tag: "RMPTF" },
-            { id: "TDTWG", name: "Texas Data Transport WG",                  tag: "TDTWG" },
-            { id: "RCWG",  name: "Retail Customer WG",                       tag: "RCWG"  },
-          ],
-        },
-        {
-          id: "PLWG",
-          name: "Protocol Revision Subcommittee",
-          tag: "PRS",
-          children: [
-            { id: "LFSTF", name: "Load Forecasting Stakeholder TF",         tag: "LFSTF" },
-            { id: "SMTF",  name: "Settlement Metering TF",                   tag: "SMTF"  },
-            { id: "PIPTF", name: "Planning Interim Process TF",              tag: "PIPTF" },
-          ],
-        },
-      ],
-    },
-  ],
+// ── The active hierarchy ─────────────────────────────────────────────────
+// GENERATED from _committees.json — the ledger committee_registry.py writes
+// nightly, listing every committee this project has ever filed a meeting
+// under — plus COMMITTEE_PARENT below, which is the only hand-maintained part.
+//
+// This was a hand-written tree until 2026-12-13, and it had drifted badly: 17
+// committees with meetings on disk had no node at all (WMWG with 76 meetings,
+// PLWG 107, RMTTF 107, OTWG 49, IBRWG 34, plus SSWG, BSWG, VPWG, MWG, CFSG,
+// LLWG and all three board committees), while 8 nodes pointed at folders that
+// no longer exist (COPS, QMWG, MCWG, RCWG, RMPTF, LFSTF, SMTF, PIPTF).
+// Generating it is what stops that recurring: a committee the downloader
+// starts filing gets a node on the next nightly run, and one with no parent
+// recorded below lands under "Unfiled", where it is visible, rather than
+// silently not existing.
+//
+// Parents come from ERCOT's published structure (the same source as the
+// EOC_SUBS chart further down this file) and from the `parent` field that
+// SUNSET_GROUPS already carries. Nothing here is guessed — a committee whose
+// parent this project has no evidence for is deliberately left out of the map
+// so that it surfaces under "Unfiled" and someone can file it on purpose.
+const ORG_ROOT_ID = "BOARD";
+
+// Names for the fixed spine, so the skeleton still renders if the fetch fails.
+const SPINE_NAME = {
+  BOARD: "ERCOT Board of Directors",
+  TAC:   "Technical Advisory Committee",
+  PRS:   "Protocol Revision Subcommittee",
+  ROS:   "Reliability & Operations Subcommittee",
+  RMS:   "Retail Market Subcommittee",
+  WMS:   "Wholesale Market Subcommittee",
 };
 
+const COMMITTEE_PARENT = {
+  // Board level
+  // The board committees: a category peer to TAC, directly under the Board.
+  TAC: "BOARD", FA: "BOARD", HR: "BOARD", TS: "BOARD",
+  // The subcommittees, and the groups TAC holds directly
+  PRS: "TAC", ROS: "TAC", RMS: "TAC", WMS: "TAC",
+  LLWG: "TAC", CFSG: "TAC", RTCBTF: "TAC", BESTF: "TAC",
+  // ROS working groups
+  BSWG: "ROS", DWG: "ROS", IBRWG: "ROS", MWG: "ROS", NDSWG: "ROS",
+  OTWG: "ROS", OWG: "ROS", PDCWG: "ROS", PLWG: "ROS", SPWG: "ROS",
+  SSWG: "ROS", VPWG: "ROS",
+  // RMS working groups and task forces
+  TDTMS: "RMS", RMTTF: "RMS", TXSET: "RMS",
+  // WMS working groups
+  CMWG: "WMS", DSWG: "WMS", SAWG: "WMS", WMWG: "WMS",
+};
+
+// Subcommittees first and in ERCOT's own order; everything else alphabetical.
+const SPINE_ORDER = ["TAC", "FA", "HR", "TS", "PRS", "ROS", "RMS", "WMS"];
+
+// In the ledger, but not part of the ERCOT stakeholder process and so not part
+// of this hierarchy. PUCT is the regulator: its open meetings are downloaded by
+// their own job, and run_meeting_reports.py already skips the folder for the
+// same reason.
+const NOT_IN_HIERARCHY = new Set(["PUCT"]);
+
+function buildOrgTree(committees) {
+  const led = committees || {};
+  // The ledger decides membership; the spine is always drawn so the page has
+  // a shape even before the fetch lands.
+  const wanted = new Set(Object.keys(led).filter(a => !NOT_IN_HIERARCHY.has(a)));
+  Object.keys(SPINE_NAME).forEach(a => wanted.add(a));
+
+  const byId = {};
+  wanted.forEach(a => {
+    byId[a] = {
+      id: a,
+      tag: a,
+      name: (led[a] && led[a].name) || SPINE_NAME[a] || a,
+      count: (led[a] && led[a].meeting_count) || 0,
+      children: [],
+    };
+  });
+
+  const unfiled = {
+    id: "UNFILED", tag: "Unfiled", count: 0,
+    name: "Unfiled — no parent recorded for these",
+    children: [],
+  };
+
+  wanted.forEach(a => {
+    if (a === ORG_ROOT_ID) return;
+    const parent = COMMITTEE_PARENT[a];
+    if (parent && byId[parent]) byId[parent].children.push(byId[a]);
+    else if (SUNSET_TAGS.has(a)) return;   // already on the Sunsetted branch
+    else unfiled.children.push(byId[a]);
+  });
+
+  const rank = (n) => {
+    const i = SPINE_ORDER.indexOf(n.id);
+    return i === -1 ? 99 : i;
+  };
+  const order = (list) => {
+    list.sort((x, y) => (rank(x) - rank(y)) || x.name.localeCompare(y.name));
+    list.forEach(n => order(n.children));
+  };
+
+  const root = byId[ORG_ROOT_ID];
+  order(root.children);
+  order(unfiled.children);
+  if (unfiled.children.length) root.children.push(unfiled);
+  return root;
+}
+
 const NODE_INFO = {
-  BOD: {
+  BOARD: {
     intro: "The ERCOT Board of Directors provides independent governance and strategic oversight of ERCOT as the ISO for the Texas interconnection, serving roughly 90% of the state's electric load.",
     purpose: "Set strategic direction, ensure financial and operational accountability, and safeguard reliability across the ERCOT market.",
     points: [
@@ -115,7 +161,7 @@ const NODE_INFO = {
       "Manages mass transition protocols and procedures for REP exits and customer protection events.",
     ],
   },
-  PLWG: {
+  PRS: {
     intro: "The Protocol Revision Subcommittee (PRS) manages the formal process for amending the ERCOT Nodal Protocols, acting as the procedural gatekeeper for all protocol revision requests submitted to ERCOT.",
     purpose: "Ensure that NPRRs and related revision requests are thoroughly reviewed, properly noticed, and voted on with full stakeholder participation before advancing to TAC.",
     points: [
@@ -177,8 +223,8 @@ const NODE_INFO = {
       "Supports the annual model validation process for NERC and regional reliability assessments.",
     ],
   },
-  SAWG: {
-    intro: "The System Protection Working Group (SAWG) addresses protection system coordination, special protection schemes, and SPS/RAS design across the ERCOT system.",
+  SPWG: {
+    intro: "The System Protection Working Group (SPWG) addresses protection system coordination, special protection schemes, and SPS/RAS design across the ERCOT system.",
     purpose: "Develop and review protection system requirements, special protection schemes, and remedial action schemes to maintain system reliability.",
     points: [
       "Reviews proposed SPS and RAS schemes submitted by transmission owners.",
@@ -227,7 +273,7 @@ const NODE_INFO = {
       "Coordinates with ERCOT on demand forecasting improvements and load flexibility modeling.",
     ],
   },
-  SAWG2: {
+  SAWG: {
     intro: "The Supply Analysis Working Group performs analysis of generation resource adequacy, capacity trends, and supply-side market dynamics within the ERCOT footprint.",
     purpose: "Provide stakeholders with rigorous analysis of generation adequacy, retirement risk, and capacity mix trends to inform market design and planning decisions.",
     points: [
@@ -247,7 +293,7 @@ const NODE_INFO = {
       "Addresses retail process issues arising from new technology, metering deployments, or regulatory mandates.",
     ],
   },
-  TDTWG: {
+  TDTMS: {
     intro: "The Texas Data Transport Working Group oversees the data communication standards and infrastructure used by ERCOT and market participants for retail market transactions.",
     purpose: "Maintain and evolve the technical standards for electronic data interchange between REPs, utilities, and ERCOT's retail settlement systems.",
     points: [
@@ -300,7 +346,7 @@ const NODE_INFO = {
 };
 
 const MEETING_RECORDS = {
-  BOD: {
+  BOARD: {
     active: [
       { id: "BOD-2026-04", date: "Apr 22, 2026", title: "Open Session — Q2 Operations Review"         },
       { id: "BOD-2026-05", date: "May 20, 2026", title: "Open Session — Annual Budget Discussion"      },
@@ -365,7 +411,7 @@ const MEETING_RECORDS = {
       { id: "RMS-2025-12", date: "Dec 17, 2025", title: "Monthly — Year-End Retail Summary"            },
     ],
   },
-  PLWG: {
+  PRS: {
     active: [
       { id: "PRS-2026-08", date: "Apr 24, 2026", title: "Bi-weekly — NPRR Review & Voting"            },
       { id: "PRS-2026-09", date: "May 08, 2026", title: "Bi-weekly — Protocol Redline Review"          },
@@ -759,30 +805,52 @@ function SunsetGroupsPanel() {
   );
 }
 
-// Map tree node ids to the document-database committee folder when they differ
-// (the org tree predates the downloader's committee abbreviations).
-const GROUP_ALIAS = {
-  BOD: "BOARD",     // root: ERCOT Board of Directors
-  PLWG: "PRS",      // the tree's PRS node carries id "PLWG"
-  SAWG: "SPWG",     // tree's ROS "System Protection WG" → DB SPWG
-  SAWG2: "SAWG",    // tree's WMS "Supply Analysis WG" → DB SAWG
-  TDTWG: "TDTMS",   // tree's "Texas Data Transport WG" → DB TDTMS
-};
+// Every tag that the Sunsetted branch accounts for. A committee in the ledger
+// that has no COMMITTEE_PARENT entry but does appear here is already filed —
+// as inactive — so it is not also listed under "Unfiled".
+const SUNSET_TAGS = new Set(SUNSET_GROUPS.map(g => g.tag));
 
-// Resolve a tree node to a committee folder, or null for non-committee folders
-// (the Sunsetted root and its per-parent grouping nodes).
+// Resolve a tree node to a committee folder, or null for the structural
+// folders (the Sunsetted root, its per-parent groupings, and Unfiled).
+//
+// There is no id→folder alias map any more, and that is the point: the active
+// tree is generated from the ledger, so a node's id IS its committee folder.
+// The old map existed because the hand-written tree used its own ids, and it
+// had become actively wrong — it carried `PLWG: "PRS"`, because the tree's PRS
+// node was keyed "PLWG". PLWG is a real committee with 107 meetings of its
+// own, so the alias pointed the Planning Working Group at the Protocol
+// Revision Subcommittee and left the real PLWG unreachable.
 function resolveCommittee(node) {
-  if (node.id === "SUNSET" || node.id.startsWith("sunset-grp-")) return null;
+  if (node.id === "SUNSET" || node.id === "UNFILED"
+      || node.id.startsWith("sunset-grp-")) return null;
   if (node.id.startsWith("sunset-")) return node.tag;
-  return GROUP_ALIAS[node.id] || node.tag;
+  return node.tag;
 }
 
 function MeetingTracksOrgChart({ onGroupClick }) {
-  // Full ERCOT stakeholder process: the active committee tree plus a
-  // collapsible "Sunsetted / Inactive Groups" branch grouped by parent.
+  // Full ERCOT stakeholder process: the active committee tree — generated from
+  // the committee ledger, see buildOrgTree — plus a collapsible
+  // "Sunsetted / Inactive Groups" branch grouped by parent.
+  const [committees, setCommittees] = React.useState(null);
+  React.useEffect(() => {
+    let alive = true;
+    fetch(`${STK_BASE}/_committees.json`, { cache: "no-store" })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (alive) setCommittees((d && d.committees) || {}); })
+      .catch(() => { if (alive) setCommittees({}); })   // spine still renders
+    return () => { alive = false; };
+  }, []);
+
+  const tree = React.useMemo(() => buildOrgTree(committees || {}), [committees]);
+
   const roots = React.useMemo(() => {
+    // A group the active tree now carries must not also be listed as
+    // sunsetted. RTCBTF, TXSET and BESTF are on both lists.
+    const active = new Set();
+    (function walk(n) { active.add(n.tag); (n.children || []).forEach(walk); })(tree);
     const byParent = {};
-    SUNSET_GROUPS.forEach(g => { (byParent[g.parent] = byParent[g.parent] || []).push(g); });
+    SUNSET_GROUPS.filter(g => !active.has(g.tag))
+      .forEach(g => { (byParent[g.parent] = byParent[g.parent] || []).push(g); });
     const sunsetFolder = {
       id: "SUNSET", tag: "Inactive", name: "Sunsetted / Inactive Groups",
       children: SUNSET_PARENTS.filter(p => p !== "All" && byParent[p]).map(p => ({
@@ -790,17 +858,26 @@ function MeetingTracksOrgChart({ onGroupClick }) {
         children: byParent[p].map(g => ({ id: "sunset-" + g.tag, tag: g.tag, name: g.name })),
       })),
     };
-    return [ERCOT_ORG, sunsetFolder];
-  }, []);
+    return [tree, sunsetFolder];
+  }, [tree]);
 
-  // Active hierarchy starts fully expanded so the whole structure is visible;
-  // the Sunsetted branch starts collapsed.
-  const [expanded, setExpanded] = React.useState(() => {
-    const exp = {};
-    const walk = (n) => { if ((n.children || []).length) { exp[n.id] = true; n.children.forEach(walk); } };
-    walk(ERCOT_ORG);
-    return exp;
-  });
+  // The active hierarchy shows fully expanded so the whole structure is
+  // visible; the Sunsetted branch starts collapsed. This re-runs when the
+  // ledger arrives, but `=== undefined` means it never re-opens a branch the
+  // reader has collapsed by hand.
+  const [expanded, setExpanded] = React.useState({});
+  React.useEffect(() => {
+    setExpanded(prev => {
+      const next = { ...prev };
+      (function walk(n) {
+        if ((n.children || []).length) {
+          if (next[n.id] === undefined) next[n.id] = true;
+          n.children.forEach(walk);
+        }
+      })(tree);
+      return next;
+    });
+  }, [tree]);
   const toggle = (id) => setExpanded(e => ({ ...e, [id]: !e[id] }));
 
   const FolderIcon = ({ open }) => (
@@ -1160,10 +1237,13 @@ window.MeetingTracksItemHome = MeetingTracksItemHome;
 // Chart" skill. Keep hierarchy and names in sync with that skill and with
 // html/ERCOT Stakeholder Org Chart.html (the standalone copy).
 
+// Abbreviations match the committee folders and the generated hierarchy, so
+// the illustration and the navigable tree name the same things the same way.
+// HR, not HRG or HR&G: HRG was merged into HR on 2026-12-13.
 const EOC_BOARD_COMMITTEES = [
-  ["F&A", "Finance & Audit Committee"],
-  ["HR&G", "Human Resources & Governance Committee"],
-  ["T&S", "Technology & Security Committee"],
+  ["FA", "Finance & Audit Committee"],
+  ["HR", "HR & Governance Committee"],
+  ["TS", "Technology & Security Committee"],
 ];
 
 const EOC_TAC_GROUPS = [
@@ -1245,6 +1325,15 @@ function ErcotOrgChart() {
         .eoc-node--puct .eoc-role { color: rgba(255,255,255,.58); }
         .eoc-node--board { background: var(--bg-2); min-width: 230px; }
         .eoc-node--tac { border-color: var(--accent); border-width: 1.5px; min-width: 240px; }
+        /* Board committees sit ON the spine, in a row above TAC, because they
+           are a category peer to TAC reporting straight to the Board - not a
+           sidebar of it. The rule is drawn behind the boxes (they carry
+           z-index 1) to tie the three together. */
+        .eoc-cmte-row { position: relative; display: flex; justify-content: center; gap: 10px; width: 100%; }
+        .eoc-cmte-row::before { content: ''; position: absolute; top: 50%; left: 50%; transform: translateX(-50%); width: 430px; max-width: 86%; height: 1px; background: var(--rule-2); }
+        .eoc-node--cmte { min-width: 142px; }
+        .eoc-node--cmte .eoc-abbr { font-size: 12px; }
+        .eoc-node--cmte .eoc-name { font-size: 10.5px; }
         .eoc-node--sub { min-width: 118px; }
         .eoc-node--sub .eoc-abbr { font-size: 12px; }
         .eoc-node--sub .eoc-name { font-size: 10.5px; }
@@ -1256,6 +1345,8 @@ function ErcotOrgChart() {
           .eoc-tier { flex-direction: column; align-items: center; }
           .eoc-hbranch { flex-direction: column; align-items: center; gap: 22px; }
           .eoc-hbranch::before { display: none; }
+          .eoc-cmte-row { flex-direction: column; align-items: center; }
+          .eoc-cmte-row::before { display: none; }
         }
       `}</style>
 
@@ -1288,11 +1379,17 @@ function ErcotOrgChart() {
             <div className="eoc-name">ERCOT Board of Directors</div>
             <div className="eoc-role">Final Vote on Market Rule Changes</div>
           </div>
-          <div className="eoc-hline"></div>
-          <div className="eoc-satellite">
-            <div className="eoc-sat-eye">Board Committees</div>
-            <EocWgRows items={EOC_BOARD_COMMITTEES} />
-          </div>
+        </div>
+        <div className="eoc-vline"></div>
+
+        {/* The board committees, on the spine above TAC. */}
+        <div className="eoc-cmte-row">
+          {EOC_BOARD_COMMITTEES.map(([abbr, name]) => (
+            <div key={abbr} className="eoc-node eoc-node--cmte">
+              <div className="eoc-abbr">{abbr}</div>
+              <div className="eoc-name">{name}</div>
+            </div>
+          ))}
         </div>
         <div className="eoc-vline"></div>
 

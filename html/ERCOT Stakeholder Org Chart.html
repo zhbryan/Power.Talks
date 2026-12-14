@@ -134,6 +134,18 @@
 
   .node--tac { border-color: var(--accent); border-width: 1.5px; min-width: 240px; }
 
+  /* Board committees sit ON the spine, in a row above TAC: they are a category
+     peer to TAC reporting straight to the Board, not a sidebar of it. The rule
+     is drawn behind the boxes (they carry z-index 1) to tie the three together. */
+  .cmte-row { position: relative; display: flex; justify-content: center; gap: 10px; width: 100%; }
+  .cmte-row::before {
+    content: ''; position: absolute; top: 50%; left: 50%;
+    transform: translateX(-50%); width: 430px; max-width: 86%;
+    height: 1px; background: var(--rule-2);
+  }
+  .node--cmte { min-width: 142px; }
+  .node--cmte .node-abbr { font-size: 12px; }
+  .node--cmte .node-name { font-size: 10.5px; }
   .node--sub { min-width: 118px; }
   .node--sub .node-abbr { font-size: 12px; }
   .node--sub .node-name { font-size: 10.5px; }
@@ -155,6 +167,8 @@
     .tier { flex-direction: column; align-items: center; }
     .hbranch { flex-direction: column; align-items: center; gap: 22px; }
     .hbranch::before { display: none; }
+    .cmte-row { flex-direction: column; align-items: center; }
+    .cmte-row::before { display: none; }
   }
 </style>
 </head>
@@ -191,12 +205,23 @@
         <div class="node-name">ERCOT Board of Directors</div>
         <div class="node-role">Final Vote on Market Rule Changes</div>
       </div>
-      <div class="hline"></div>
-      <div class="satellite">
-        <div class="sat-eye">Board Committees</div>
-        <div class="wg-row"><span class="wg-abbr">F&amp;A</span><span class="wg-name">Finance &amp; Audit Committee</span></div>
-        <div class="wg-row"><span class="wg-abbr">HR&amp;G</span><span class="wg-name">Human Resources &amp; Governance Committee</span></div>
-        <div class="wg-row"><span class="wg-abbr">T&amp;S</span><span class="wg-name">Technology &amp; Security Committee</span></div>
+    </div>
+    <div class="vline"></div>
+
+    <!-- The board committees, on the spine above TAC. Abbreviations match the
+         committee folders and the generated hierarchy: HR, not HRG or HR&G. -->
+    <div class="cmte-row">
+      <div class="node node--cmte">
+        <div class="node-abbr">FA</div>
+        <div class="node-name">Finance &amp; Audit Committee</div>
+      </div>
+      <div class="node node--cmte">
+        <div class="node-abbr">HR</div>
+        <div class="node-name">HR &amp; Governance Committee</div>
+      </div>
+      <div class="node node--cmte">
+        <div class="node-abbr">TS</div>
+        <div class="node-name">Technology &amp; Security Committee</div>
       </div>
     </div>
     <div class="vline"></div>
