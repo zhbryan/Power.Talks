@@ -78,19 +78,50 @@ HF_POSTINGS = 120
 # "Event - Per SCED Run" product posts ~289 times a day, so 120 postings reach
 # back about 10 hours and those tables were ~70% complete EVERY night, which is
 # what the coverage audit kept reporting as 58-66% on np6_322/323/327/328/332
-# and np6_915. 300 covers a full day of SCED runs with room for a late run.
+# and np6_915.
 #
-# Only the cheap ones are raised. NP6-787-CD (LMPs by electrical bus, ~9k rows a
-# posting, 2.6M a day) and NP6-788-CD would add ~3.7M rows a night for the same
-# change; they stay at 120 until that is a decision of its own.
-HF_POSTINGS_BY_EMIL = {
-    "NP6-322-CD": 300,   # SCED System Lambda                    ~1 row/posting
-    "NP6-323-CD": 300,   # Real-Time Price Adders by SCED Interval
-    "NP6-327-CD": 300,   # LMP by SOG Including Price Adders      ~494 rows/posting
-    "NP6-328-CD": 300,   # Total Capability of Resources Available
-    "NP6-332-CD": 300,   # Real-Time Clearing Prices for Capacity by SCED (MCPC)
-    "NP6-915-CD": 300,   # Summary Report of HDL and LDL
-}
+# A FULL operating day of SCED runs. Measured on np6_322 (which has been at a
+# 300 cap and so is not truncated): 288 runs on 2026-12-10, 289 on 12-12 and
+# 294 on 12-11 -- SCED nominally fires every 5 minutes but ERCOT runs extra, so
+# a cap of exactly 288 would clip the busy days.
+#
+# The cap counts postings back from the NEWEST, so it has to span the target day
+# plus however late the run reaches this product. The nightly routine starts
+# this step at 01:00 and the step itself takes ~2.5 h, so the reach needed is
+# ~28 h, not 24. 420 postings = 35 h at a 5-minute cadence, which covers a full
+# previous day for any run that starts before ~11:00 and still has room for a
+# day with extra runs.
+#
+# There is no publication lag to work around: each posting carries exactly one
+# SCED run and lands about 3 seconds after it (posted 00:00:23 for the 00:00:20
+# run, measured on NP6-787-CD), so reach is the only thing that limits coverage.
+SCED_POSTINGS = 420
+
+# Per-EMIL override, applied before the frequency rule below. Empty by design:
+# the six SCED products that used to be listed here at 300 now get a full day
+# from _postings_cap() like every other SCED report. Add an entry only to hold
+# a specific product BELOW its cadence, and say why.
+HF_POSTINGS_BY_EMIL = {}
+
+
+def _postings_cap(product):
+    """How many of the newest postings to walk for a high-frequency product.
+
+    Driven by the product's own posting frequency rather than a hand-kept list.
+    The list is what went wrong before: HF_POSTINGS_BY_EMIL had to be extended
+    by hand for each SCED report, so NP6-787-CD and NP6-788-CD sat at the
+    15-minute default of 120 and held 42% of every day (120 of ~289 runs) for
+    months, while the six products someone had remembered to add held 100%.
+    A new "Per SCED Run" product now gets a full day without anyone editing
+    anything.
+    """
+    emil = product.get("emilId") or ""
+    if emil in HF_POSTINGS_BY_EMIL:
+        return HF_POSTINGS_BY_EMIL[emil]
+    freq = (product.get("generationFrequency") or "").lower()
+    if "per sced run" in freq:
+        return SCED_POSTINGS
+    return HF_POSTINGS
 LIST_PAGE = 1000
 WINDOW_BEFORE = 8         # days before target to search (covers 7-day forecasts / DAM)
 WINDOW_AFTER = 1          # days after target (covers next-morning actuals postings)
@@ -199,6 +230,14 @@ def list_archives(auth, emil, dfrom, dto):
     # it must. Every caller takes the first N as "the most recent N", so make
     # that true by construction rather than by luck.
     out.sort(key=lambda p: p[1], reverse=True)
+    # The listing is a single page, so a window wider than LIST_PAGE postings is
+    # truncated BY THE SERVER, before this sort can see it -- survivable only
+    # because ERCOT returns newest-first, so the oldest end is what gets
+    # dropped. A 4-day SCED window hits this every night (measured 2026-12-13:
+    # exactly 1000 returned), which is why there is no warning here: it would
+    # fire for every high-frequency product on every run. The caller checks the
+    # thing that actually matters -- whether what came back reaches the start of
+    # the day it is seeding.
     return out
 
 
@@ -534,7 +573,7 @@ def _seed_daily(auth, conn, emil, name, target):
             "table": tbl, "posted": posted}
 
 
-def _seed_highfreq(auth, conn, emil, name, target):
+def _seed_highfreq(auth, conn, emil, name, target, postings_cap=None):
     """Sub-hourly reports (5/15-min, per-SCED) post a tiny slice every few
     minutes. We ingest the newest HF_POSTINGS postings (or this product's own
     cap from HF_POSTINGS_BY_EMIL) — sized to span a whole operating day — keep every column verbatim (the interval timestamp is
@@ -547,19 +586,49 @@ def _seed_highfreq(auth, conn, emil, name, target):
     clear whatever the previous one had stored for the later of the two."""
     import csv as _csv
     tgt_date = datetime.strptime(target, "%Y-%m-%d").date()
-    # Two days back, so the HF_POSTINGS reach (30 h) is bounded by the cap and
-    # not by a listing window that happens to be shorter than it.
+    # Two days back, so the posting reach is bounded by the cap and not by a
+    # listing window that happens to be shorter than it.
     dfrom = (tgt_date - timedelta(days=2)).strftime("%Y-%m-%d")
-    dto = (datetime.now().date() + timedelta(days=1)).strftime("%Y-%m-%d")
+    # End the window one day after the TARGET, not at today+1. Every posting a
+    # target day needs lands within seconds of its own SCED run, so nothing
+    # useful is posted after the target day, and pinning the end to "now" had
+    # two costs. A historical target could not be reached at all: the cap counts
+    # postings back from the newest in the window, so seeding 2026-10-01 walked
+    # the last 420 postings of TODAY and stored nothing for October. And on a
+    # SCED product the window grew to whatever "now" was, pushing the listing
+    # past its single 1000-row page. Capped at today+1 so the nightly
+    # target-is-yesterday case is unchanged.
+    dto_date = min(tgt_date + timedelta(days=1),
+                   datetime.now().date() + timedelta(days=1))
+    dto = dto_date.strftime("%Y-%m-%d")
 
     archives = list_archives(auth, emil, dfrom, dto)
+    # The cap counts back from the NEWEST posting, so the newest posting has to
+    # be the END OF THE TARGET DAY, or the reach is spent on days after it.
+    # Measured 2026-12-13: reseeding 2026-12-12 anchored on a 2026-12-13 22:30
+    # posting, so 420 postings reached back only to 2026-12-12 11:30 and the
+    # table came out at 185 of 289 runs -- better than the 120 it held, and
+    # still wrong. Postings land within seconds of their own interval, so
+    # nothing posted after the target day can hold target-day data; the slack
+    # is for a report whose last interval spills past midnight.
+    cutoff = f"{(tgt_date + timedelta(days=1)).isoformat()} 06:00:00"
+    archives = [a for a in archives if a[1] <= cutoff]
     if not archives:
         return {"emil": emil, "status": "no-archives", "rows": 0, "table": None}
+    # Does what came back actually reach the start of the target day? If the
+    # oldest posting in reach is already inside the target day, the cap or the
+    # listing page cut the day short and this run cannot fill it, however many
+    # rows it reports. Worth one line, because the failure is otherwise
+    # invisible: the table just stays quietly partial.
+    cap = postings_cap or HF_POSTINGS_BY_EMIL.get(emil, HF_POSTINGS)
+    reach = archives[:cap][-1][1]
+    if reach > f"{tgt_date.isoformat()} 00:00:00":
+        print(f"    NOTE {emil}: reach starts {reach}, inside {tgt_date} -- "
+              f"a cap of {cap} does not span this day")
 
     header = date_col = None
     collected = []          # [(posted_datetime, row)]
     seen = set()
-    cap = HF_POSTINGS_BY_EMIL.get(emil, HF_POSTINGS)
     for n, (doc_id, post_dt) in enumerate(archives, 1):
         if n > cap:
             break
@@ -788,9 +857,11 @@ def _seed_latest_multi(auth, conn, emil, name, last_post=None, lookback_days=45,
                      + (f", {already} already held" if already else "")}
 
 
-def seed_one(auth, conn, emil, name, target, high_freq=False):
-    return (_seed_highfreq if high_freq else _seed_daily)(
-        auth, conn, emil, name, target)
+def seed_one(auth, conn, emil, name, target, high_freq=False, postings_cap=None):
+    if high_freq:
+        return _seed_highfreq(auth, conn, emil, name, target,
+                              postings_cap=postings_cap)
+    return _seed_daily(auth, conn, emil, name, target)
 
 
 # --- Main --------------------------------------------------------------------
@@ -918,7 +989,8 @@ def main():
                                        last_post=p.get("lastPostDatetime"))
             else:
                 res = seed_one(auth, conn, emil, p["name"], args.date,
-                               high_freq=_is_highfreq(p))
+                               high_freq=_is_highfreq(p),
+                               postings_cap=_postings_cap(p))
         except Exception as e:  # noqa: BLE001 — keep going through the batch
             res = {"emil": emil, "status": f"error: {e}", "rows": 0, "table": None}
         tag = res["status"]

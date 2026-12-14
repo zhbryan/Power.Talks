@@ -546,13 +546,18 @@ def run(logf):
                         help="skip the study-index rebuild")
     parser.add_argument("--no-chart-topics", action="store_true",
                         help="skip re-measuring the chart-topic catalogue")
-    parser.add_argument("--step-timeout", type=float, default=14400,
+    parser.add_argument("--step-timeout", type=float, default=21600,
                         metavar="SECONDS",
                         help="kill any single step that runs longer than this, "
                              "and its children, then carry on with the next "
-                             "one (default 14400 = 4 h). The longest "
-                             "legitimate step measured is the 2.5 h PUBAPI "
-                             "upload, so this only catches a wedge.")
+                             "one (default 21600 = 6 h). The longest "
+                             "legitimate step is the PUBAPI upload: it was "
+                             "2.5 h, and went to about 4 h when the SCED "
+                             "products started ingesting a whole operating "
+                             "day of runs instead of the newest 120 postings. "
+                             "The per-document Office watchdog is what guards "
+                             "the summarizers now, so this is only a backstop "
+                             "against a step wedged all night.")
     args = parser.parse_args()
 
     steps = build_steps(args)
