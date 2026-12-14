@@ -465,6 +465,23 @@ def build_steps(args):
     return steps
 
 
+def _kill_tree(pid):
+    """Kill a step and every process it started.
+
+    taskkill /T is what reaches the grandchildren; a plain kill of the step
+    leaves them running, which is exactly how 2026-12-10 ended up with an
+    orphaned python holding two Office instances for ten hours. Office itself
+    is COM-activated and so is nobody's child - gen_stkhdr_doc_summaries.py
+    kills its own instances on its own watchdog, well before this fires.
+    """
+    try:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=120)
+    except Exception:
+        pass
+
+
 def run(logf):
     def emit(line):
         # The log is UTF-8; the console may be cp1252 (Windows) or absent (Task
@@ -529,6 +546,13 @@ def run(logf):
                         help="skip the study-index rebuild")
     parser.add_argument("--no-chart-topics", action="store_true",
                         help="skip re-measuring the chart-topic catalogue")
+    parser.add_argument("--step-timeout", type=float, default=14400,
+                        metavar="SECONDS",
+                        help="kill any single step that runs longer than this, "
+                             "and its children, then carry on with the next "
+                             "one (default 14400 = 4 h). The longest "
+                             "legitimate step measured is the 2.5 h PUBAPI "
+                             "upload, so this only catches a wedge.")
     args = parser.parse_args()
 
     steps = build_steps(args)
@@ -556,14 +580,33 @@ def run(logf):
         start = time.time()
         child_env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
         try:
-            proc = subprocess.run(
+            proc = subprocess.Popen(
                 [PY] + cmd, cwd=cwd, env=child_env,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace",
             )
-            for out_line in (proc.stdout or "").splitlines():
+            try:
+                out, _ = proc.communicate(timeout=args.step_timeout)
+                code = proc.returncode
+            except subprocess.TimeoutExpired:
+                # On 2026-12-10 a step blocked on an Office dialog and the
+                # routine waited behind it for ten hours: there was no timeout
+                # here, and Task Scheduler's own limit killed the wrapper while
+                # leaving this tree alive and frozen. Popen's timeout would
+                # kill the direct child only, so take the tree.
+                _kill_tree(proc.pid)
+                # Bounded: a bare communicate() here could hang on exactly the
+                # kind of wedge this branch exists to clean up.
+                try:
+                    out, _ = proc.communicate(timeout=120)
+                except Exception:
+                    out = ""
+                emit(f"    ! ran past --step-timeout "
+                     f"({args.step_timeout / 3600:.1f}h); killed the step and "
+                     f"its children")
+                code = 124
+            for out_line in (out or "").splitlines():
                 emit(f"    | {out_line}")
-            code = proc.returncode
         except Exception as e:  # script missing, interpreter error, etc.
             emit(f"    ! launch failed: {e}")
             code = -1
@@ -574,6 +617,8 @@ def run(logf):
             status = "BUDGET"     # finished its nightly allowance; work remains
         elif code == 5:
             status = "DEADLINE"   # stopped at its wall-clock stop time; resumable
+        elif code == 124:
+            status = "TIMEOUT"    # wedged and killed; counts as a failure
         else:
             status = f"FAIL({code})"
         emit(f"    -> {status} in {dt:.1f}s")

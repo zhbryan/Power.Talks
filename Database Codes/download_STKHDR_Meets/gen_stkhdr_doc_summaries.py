@@ -44,6 +44,8 @@ import re
 import sys
 import json
 import glob
+import time
+import threading
 from urllib.parse import quote
 
 from gen_stkhdr_profiles import NON_DOC_SUFFIXES
@@ -243,6 +245,21 @@ _ai_usage = {"calls": 0, "in": 0, "out": 0, "cost": 0.0, "fails": 0, "consec": 0
 _ai_client = None
 _office = {"word": None, "word_n": 0, "ppt": None, "ppt_n": 0}
 _OFFICE_RECYCLE = 40              # restart Word/PowerPoint every N opens
+_OFFICE_IMAGE = {"word": "WINWORD.EXE", "ppt": "POWERPNT.EXE"}
+# No single document may hold an Office instance longer than this. On
+# 2026-12-10 a 2008 binary file left Word and PowerPoint alive for ten hours
+# with the whole routine blocked behind them: Office had raised a modal dialog
+# that a windowless automation instance can never show, so Open() never
+# returned. Alert suppression in _office_app removes that dialog class; this is
+# the backstop for the ones it cannot cover (a password-protected .ppt, say,
+# which PowerPoint has no argument to refuse).
+_OFFICE_OPEN_TIMEOUT = 180.0
+# PIDs of the Office processes THIS run started, per app. Nothing outside these
+# sets is ever killed - the user may have Word open on work of their own.
+_office_pids = {"word": set(), "ppt": set()}
+# The document currently inside a COM call, for the watchdog to time.
+_office_busy = {"path": None, "key": None, "t": 0.0}
+_office_watchdog = None
 
 
 def _get_ai():
@@ -255,6 +272,79 @@ def _get_ai():
     return _ai_client
 
 
+def _office_pids_now(image):
+    """PIDs of every running copy of `image` - ours and the user's alike.
+
+    Filtered per app, so a PowerPoint that happens to start while Word is being
+    dispatched is never mistaken for one of ours.
+    """
+    try:
+        import psutil
+    except Exception:
+        return set()
+    out = set()
+    for p in psutil.process_iter(["pid", "name"]):
+        if (p.info.get("name") or "").upper() == image:
+            out.add(p.info["pid"])
+    return out
+
+
+def _kill_office(key, why):
+    """Kill the Office processes this run started for `key`, and only those.
+
+    Killing the process is also how a stuck COM call is released: the pending
+    call fails with an RPC error, which extract_text_any already catches.
+    """
+    killed = []
+    try:
+        import psutil
+        for pid in sorted(_office_pids[key]):
+            try:
+                p = psutil.Process(pid)
+                # A PID can be reused; never kill something that is no longer
+                # the Office process we started.
+                if (p.name() or "").upper() == _OFFICE_IMAGE[key]:
+                    p.kill()
+                    killed.append(pid)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    _office_pids[key].clear()
+    if killed:
+        print(f"    [OFFICE] killed {key} pid "
+              f"{', '.join(str(k) for k in killed)} ({why})")
+        sys.stdout.flush()
+
+
+def _office_watch():
+    """Kill a windowless Office instance that has held one document too long.
+
+    Runs as a daemon thread. It only ever calls TerminateProcess on a PID, so
+    it touches no COM object from the wrong apartment.
+    """
+    while True:
+        time.sleep(5.0)
+        path, key, t = (_office_busy["path"], _office_busy["key"],
+                        _office_busy["t"])
+        if not path or not key:
+            continue
+        held = time.monotonic() - t
+        if held < _OFFICE_OPEN_TIMEOUT:
+            continue
+        if _office_busy["path"] != path:
+            continue              # it finished while we were looking
+        print(f"    [OFFICE-TIMEOUT] {os.path.basename(path)}: {key} gave no "
+              f"answer in {held:.0f}s - almost certainly a modal dialog that a "
+              f"windowless instance cannot show. Killing it and skipping the "
+              f"document.")
+        sys.stdout.flush()
+        _office_busy.update(path=None, key=None)
+        _office[key] = None       # force a fresh instance for the next file
+        _office[key + "_n"] = 0
+        _kill_office(key, "stuck extraction")
+
+
 def _quit_office():
     for key in ("word", "ppt"):
         app = _office.get(key)
@@ -265,11 +355,18 @@ def _quit_office():
                 pass
         _office[key] = None
         _office[key + "_n"] = 0
+        # Quit() does not always take the process with it, and cannot at all
+        # while a dialog is up, so make sure of it. Our PIDs only.
+        _kill_office(key, "shutdown")
 
 
 def _office_app(key, progid):
     """A live Word/PowerPoint automation object, recycled every N opens -
     long-lived Office instances start truncating documents and leaking memory."""
+    global _office_watchdog
+    if _office_watchdog is None:
+        _office_watchdog = threading.Thread(target=_office_watch, daemon=True)
+        _office_watchdog.start()
     if _office[key] is not None and _office[key + "_n"] >= _OFFICE_RECYCLE:
         try:
             _office[key].Quit()
@@ -277,11 +374,29 @@ def _office_app(key, progid):
             pass
         _office[key] = None
         _office[key + "_n"] = 0
+        _kill_office(key, "recycle")
     if _office[key] is None:
         import win32com.client
-        _office[key] = win32com.client.Dispatch(progid)
+        before = _office_pids_now(_OFFICE_IMAGE[key])
+        # DispatchEx, not Dispatch: Dispatch attaches to an instance that is
+        # already running, which would hand this run the wedged Word left
+        # behind by an aborted one. DispatchEx always starts a new process, so
+        # the PIDs recorded below really are ours and ours alone to kill.
+        app = win32com.client.DispatchEx(progid)
+        _office_pids[key] |= (_office_pids_now(_OFFICE_IMAGE[key]) - before)
+        # Without these two, Office stops on a modal dialog - repair, format
+        # conversion, macro trust - that a windowless automation instance can
+        # never display, and the call never returns. This is the 2026-12-10
+        # hang. Word: wdAlertsNone = 0. PowerPoint: ppAlertsNone = 1.
+        for attr, value in (("DisplayAlerts", 0 if key == "word" else 1),
+                            ("AutomationSecurity", 3)):  # ForceDisable macros
+            try:
+                setattr(app, attr, value)
+            except Exception:
+                pass          # not every Office version exposes both
         if key == "word":
-            _office[key].Visible = False
+            app.Visible = False
+        _office[key] = app
         _office[key + "_n"] = 0
     _office[key + "_n"] += 1
     return _office[key]
@@ -331,33 +446,53 @@ def extract_text_any(path):
             with pdfplumber.open(path) as pdf:
                 return "\n".join((pg.extract_text() or "") for pg in pdf.pages)
         if ext == ".doc":
-            word = _office_app("word", "Word.Application")
-            doc = word.Documents.Open(os.path.abspath(path), ReadOnly=True)
+            # Mark the document busy BEFORE the instance is fetched: the
+            # recycle Quit() inside _office_app can hang on a dialog too.
+            _office_busy.update(path=path, key="word", t=time.monotonic())
             try:
-                return doc.Content.Text
+                word = _office_app("word", "Word.Application")
+                # These named arguments are what keep a 2008 binary from asking
+                # a question. ConfirmConversions stops the format-conversion
+                # prompt; without PasswordDocument a protected file waits
+                # forever for a password nobody can type, and passing an empty
+                # one makes Word raise instead - which the caller catches.
+                doc = word.Documents.Open(
+                    os.path.abspath(path), ConfirmConversions=False,
+                    ReadOnly=True, AddToRecentFiles=False, PasswordDocument="",
+                    Visible=False, NoEncodingDialog=True)
+                try:
+                    return doc.Content.Text
+                finally:
+                    doc.Close(False)
             finally:
-                doc.Close(False)
+                _office_busy.update(path=None, key=None)
         if ext == ".ppt":
-            app = _office_app("ppt", "PowerPoint.Application")
-            # PowerPoint has no reliable invisible mode the way Word does;
-            # WithWindow=False is what keeps it off the screen.
-            pres = app.Presentations.Open(os.path.abspath(path), ReadOnly=True,
-                                          WithWindow=False)
+            _office_busy.update(path=path, key="ppt", t=time.monotonic())
             try:
-                parts = []
-                for i in range(1, pres.Slides.Count + 1):
-                    bits = []
-                    for shape in pres.Slides(i).Shapes:
-                        try:
-                            if shape.HasTextFrame and shape.TextFrame.HasText:
-                                bits.append(shape.TextFrame.TextRange.Text.strip())
-                        except Exception:
-                            pass
-                    if bits:
-                        parts.append(f"[slide {i}] " + "\n".join(bits))
-                return "\n".join(parts)
+                app = _office_app("ppt", "PowerPoint.Application")
+                # PowerPoint has no reliable invisible mode the way Word does;
+                # WithWindow=False is what keeps it off the screen. It has no
+                # password argument either, so a protected deck can only be
+                # caught by the watchdog.
+                pres = app.Presentations.Open(os.path.abspath(path),
+                                              ReadOnly=True, WithWindow=False)
+                try:
+                    parts = []
+                    for i in range(1, pres.Slides.Count + 1):
+                        bits = []
+                        for shape in pres.Slides(i).Shapes:
+                            try:
+                                if shape.HasTextFrame and shape.TextFrame.HasText:
+                                    bits.append(shape.TextFrame.TextRange.Text.strip())
+                            except Exception:
+                                pass
+                        if bits:
+                            parts.append(f"[slide {i}] " + "\n".join(bits))
+                    return "\n".join(parts)
+                finally:
+                    pres.Close()
             finally:
-                pres.Close()
+                _office_busy.update(path=None, key=None)
         if ext in (".xlsx", ".xlsm"):
             from openpyxl import load_workbook
             wb = load_workbook(path, read_only=True, data_only=True)
