@@ -146,6 +146,13 @@ HIGHFREQ_MARKERS = ("5 minute", "15 minute", "per sced run")
 # the nightly run never recreates a generically-named duplicate.
 CURATED_SKIP = {"NP3-560-CD"}
 
+# Retired products: the table was dropped and is deliberately not rebuilt, so the
+# seeder must never list, create or seed them again. NP6-787-CD (LMPs by Electrical
+# Bus) was retired 2026-12-19 after bad sectors on the old USB drive destroyed its
+# 10.8 GB tablespace; the data is not being backfilled. Its sibling NP6-788-CD
+# (resource nodes / load zones) is unaffected and still seeded.
+RETIRED = {"NP6-787-CD"}
+
 # A hand-picked pilot: once-daily / day-ahead posted reports (cheap to seed).
 PILOT = ["NP6-345-CD", "NP6-346-CD", "NP4-190-CD",
          "NP4-523-CD", "NP4-33-CD", "NP4-188-CD"]
@@ -165,6 +172,45 @@ DELAYED = [
     "NP4-197-M", "NP4-215-CD", "NP4-231-CD", "NP4-791-CD", "NP5-108-CD",
     "NP5-754-CD", "NP6-625-CD", "NP6-626-CD", "NP6-86-CD",
 ]
+
+# The "late set": once-daily reports whose posting for content day D does not
+# land until the MORNING of D+1, after the 01:00 routine has already asked for
+# day D and gone home. Nothing is wrong with the loader when it comes back
+# empty-handed for these — the file does not exist yet.
+#
+# NP6-344/345/346 (Actual System Load by study area / weather zone / forecast
+# zone) post at 05:50 on D+1: verified in the catalogue (lastPostDatetime
+# 2026-12-20T05:50:00) and in the tables themselves, where posted_datetime
+# 2026-12-20 05:50 carries operday 2026-12-19. They are the only products in
+# the whole catalogue that straddle the run this way.
+#
+# History: from 2026-11-08 the --date pass printed `date-not-found` for all
+# three and exited 0, so the routine wrote "-> OK" over three dead tables for
+# eighteen days (see the exit-code note in the skill). Making barren statuses
+# exit 1 on 2026-11-26 fixed the blind spot but then reported FAIL every single
+# night for a race that is expected and already handled: step 4's `--auto` heal
+# pass loads day D from the D+1 posting on the following night, and has done so
+# without a miss since 2026-10-15. A nightly FAIL that is always benign trains
+# you to ignore the summary, which is how the first eighteen days happened.
+#
+# So: skip, but only while the posting is genuinely not due yet (see
+# `_late_publish_due`). Once it is due a miss is real and still fails. Membership
+# is a judgement about ERCOT's schedule; the clock time is not hand-kept — it is
+# read back from the catalogue so a change at ERCOT needs no edit here.
+LATE_PUBLISH = {"NP6-344-CD", "NP6-345-CD", "NP6-346-CD"}
+
+# Fallback publish time if the catalogue carries no usable lastPostDatetime.
+# Deliberately later than the observed 05:50 so an unknown clock errs toward
+# skipping (heal pass covers it) over a false failure.
+LATE_PUBLISH_FALLBACK = "06:00"
+
+# Statuses that mean "we chose not to fetch this", as opposed to "we fetched and
+# got nothing". Only the second kind can fail a pass, and only these count as
+# having attempted no load — see the exit-code block at the end of main().
+DELIBERATE_SKIPS = frozenset({
+    "delayed-skip", "late-skip", "exists-skip", "curated-skip",
+    "rtd-excluded", "retired",
+})
 
 DATE_HEADER_HINTS = ("deliverydate", "operday", "operatingday", "operatingdate",
                      "operatingdatetime", "businessdate", "tradedate", "date")
@@ -891,6 +937,31 @@ def _is_highfreq(product):
     return any(m in freq for m in HIGHFREQ_MARKERS)
 
 
+def _late_publish_due(product, target, now=None):
+    """(due, when) for a LATE_PUBLISH product's content day `target`.
+
+    These post day D on the morning of D+1, so the posting is due at
+    `target + 1 day` at the product's own publish clock time. The clock is read
+    back from the catalogue's lastPostDatetime rather than hard-coded, so if
+    ERCOT moves the 05:50 slot nothing in this file needs editing.
+
+    due=False means "ERCOT has not published it yet" — the --date pass must skip,
+    not fail. due=True means the file should exist, so a miss is a real failure
+    and is reported as one.
+    """
+    now = now or datetime.now()
+    clock = LATE_PUBLISH_FALLBACK
+    last = product.get("lastPostDatetime") or ""
+    try:
+        # "2026-12-20T05:50:00" -> "05:50". Any parse failure keeps the fallback.
+        clock = datetime.strptime(last[:19], "%Y-%m-%dT%H:%M:%S").strftime("%H:%M")
+    except (ValueError, TypeError):
+        pass
+    tgt = datetime.strptime(target, "%Y-%m-%d").date() + timedelta(days=1)
+    when = datetime.strptime(f"{tgt:%Y-%m-%d} {clock}", "%Y-%m-%d %H:%M")
+    return now >= when, when
+
+
 def _is_excluded(product):
     """RTD products are never listed, created, or seeded — excluded by posting
     frequency ("Per RTD Run") or by an "RTD" token in the report name."""
@@ -968,12 +1039,28 @@ def main():
             print(f"{emil:<12} {'curated-skip':<20} (dedicated loader owns it)")
             results.append({"emil": emil, "status": "curated-skip", "rows": 0})
             continue
+        if emil in RETIRED:
+            print(f"{emil:<12} {'retired':<20} (table dropped - not rebuilt)")
+            results.append({"emil": emil, "status": "retired", "rows": 0})
+            continue
         # In the bulk --date pass, don't waste downloads on the delayed set — the
         # nightly `--latest --delayed` pass refreshes those instead.
         if args.all and not args.latest and emil in DELAYED:
             print(f"{emil:<12} {'delayed-skip':<20} (use --latest --delayed)")
             results.append({"emil": emil, "status": "delayed-skip", "rows": 0})
             continue
+        # Day D of a late-publishing report is not on ERCOT yet when the 01:00
+        # run asks for it. Skip rather than fail, and let step 4's heal pass take
+        # it tomorrow. Run this by hand after the posting time and it loads
+        # normally; if the posting IS due and still missing, that is a genuine
+        # `date-not-found` and still fails.
+        if not args.latest and emil in LATE_PUBLISH:
+            due, when = _late_publish_due(p, args.date)
+            if not due:
+                print(f"{emil:<12} {'late-skip':<20} "
+                      f"(posts {when:%H:%M} on {when:%Y-%m-%d}; heal pass owns it)")
+                results.append({"emil": emil, "status": "late-skip", "rows": 0})
+                continue
         if not args.reseed_existing and _has_table(stems, emil):
             print(f"{emil:<12} {'exists-skip':<20} (table already present)")
             results.append({"emil": emil, "status": "exists-skip", "rows": 0})
@@ -1002,10 +1089,19 @@ def main():
     ok = sum(1 for r in results if r["status"] == "ok")
     # Seeding nothing at all is a failed pass even when no single product
     # errored: 2026-09-07 logged "Seeded 0/97 tables" and still exited 0.
-    if results and ok == 0:
+    #
+    # "Nothing at all" has to mean nothing was LOADED while something was
+    # ATTEMPTED. A pass made up entirely of deliberate skips attempted no load,
+    # so ok == 0 is the right answer, not a failure — otherwise
+    # `--date <today> NP6-345-CD` (every product late-skipped) reports FAIL for
+    # correctly deciding there was nothing to fetch.
+    attempted = [r for r in results if str(r["status"]) not in DELIBERATE_SKIPS]
+    if attempted and ok == 0:
         print("\nSeeded 0 tables: treating the whole pass as failed.")
     print(f"\nSeeded {ok}/{len(results)} tables "
           + (f"(latest available)." if args.latest else f"for {args.date}."))
+    if results and not attempted:
+        print("Every product was a deliberate skip; nothing was due to load.")
 
     # A status that is not an `error:` but still loaded nothing is a failure
     # too, and the quieter kind. `date-not-found` was printed for NP6-344/345/346
@@ -1013,25 +1109,30 @@ def main():
     # "-> OK" above it; the three tables stayed dead for eighteen days. These
     # statuses all mean "we asked and came back empty-handed", which is never
     # normal for a product the caller named. Deliberate skips stay silent:
-    # delayed-skip, exists-skip, curated-skip and rtd-excluded are decisions.
+    # delayed-skip, late-skip, exists-skip, curated-skip and rtd-excluded are
+    # decisions. `late-skip` in particular is NOT a quiet failure — the posting
+    # does not exist yet at run time and the heal pass owns that day; a late
+    # product whose posting IS due still returns `date-not-found` and fails.
     BARREN = ("date-not-found", "no-archives", "empty", "not-data")
-    errs = [r for r in results
+    errs = [r for r in attempted
             if str(r["status"]).startswith(("error:", "cap-"))
             or str(r["status"]) in BARREN]
     # A per-product failure used to leave the exit code at 0, so the nightly
     # routine printed "-> OK" over "Seeded 28/30" and two products went unloaded
     # from early September to late November without anyone seeing it. Skips
-    # (delayed / exists / curated) are normal; an `error:` is not.
+    # (delayed / late / exists / curated) are normal; an `error:` is not.
     if errs:
         print(f"\n{len(errs)} product(s) FAILED to load:")
         for r in errs:
             print(f"  {r['emil']:<12} {r['status']}")
         print("A column mismatch is not transient: the stored table layout no "
               "longer matches what ERCOT posts. Reconcile the table, don't retry.")
-        print("`date-not-found` usually means the target day is published later "
-              "than this run: check the product's posting time against the run "
-              "time before assuming the loader is broken.")
-    return 1 if (errs or (results and ok == 0)) else 0
+        print("`date-not-found` means the posting was DUE and still did not "
+              "carry the day -- products that simply publish after this run are "
+              "skipped as `late-skip` and never reach this list. Check the "
+              "product's posting time in the catalogue: if ERCOT has moved it "
+              "later, add the product to LATE_PUBLISH.")
+    return 1 if (errs or (attempted and ok == 0)) else 0
 
 
 if __name__ == "__main__":

@@ -38,6 +38,13 @@ Two stages, because neither alone is good enough:
    keywords apply. One call per document (not per page) is what makes a
    multi-thousand-document backfill affordable; `--ai-budget` paces it.
 
+   A document whose candidates do not fit one prompt is split into at most
+   AI_MAX_CALLS_PER_DOC parts (see AI_MAX_PROMPT_CHARS; no real document in the
+   corpus needs more than one). Past that cap the prefilter has plainly not
+   narrowed the document -- a 1,669-page dump of raw price rows made 99.7% of
+   its pages candidates -- and it is recorded from the deterministic band alone
+   rather than adjudicated at per-page rates.
+
    With `--no-ai` the routine falls back to the prefilter's own high-confidence
    band. That is deliberately conservative: it would rather miss a chart than
    fill the Gallery with title slides and photos.
@@ -100,6 +107,25 @@ RENDER_DPI = 150
 
 AI_MODEL = os.environ.get("POWERTALKS_GALLERY_MODEL", "opus")
 AI_MAX_TOKENS = 4000
+
+# Ceiling on one adjudication prompt, in characters (~4 chars/token, so ~100K
+# tokens -- far inside the context window once instructions and reply are
+# allowed for). Measured over a 177-document sample: median prompt 7.1K chars,
+# p90 28K, p99 81K, largest 133K. Every real document therefore still goes in
+# one call; see chunk_candidates().
+AI_MAX_PROMPT_CHARS = 400_000
+
+# How many adjudication calls one document may ever be worth. A document whose
+# candidates need more than this has not been narrowed down by the prefilter at
+# all, so paying per-page AI rates to sort it out is both unaffordable and
+# unlikely to be informative -- it falls back to the deterministic band.
+#
+# This is the other half of the 2026-12-07 stall. `Item 16a - Price Correction
+# SCED SP LMP 12012010 to 01312011.pdf` is a 1,669-page dump of raw price rows:
+# stroke baseline 0, 1,664 candidates (99.7% of pages), 0 of them strong, and a
+# 2.88M-char prompt -- 22x the largest genuine document in the corpus. A
+# prefilter that selects 99.7% of a document has discriminated nothing.
+AI_MAX_CALLS_PER_DOC = 4
 
 # ─── prefilter thresholds ────────────────────────────────────────────────────
 # Calibrated against the pages already curated in gallery_index.json (the
@@ -452,33 +478,67 @@ Return [] if no page is a chart. Output the JSON array and nothing else.
 """
 
 
-def build_ai_prompt(doc_label, pages, vocab_terms):
-    """One prompt covering every candidate page of one document."""
-    blocks = []
-    for p in pages:
-        text = p["text"]
-        if len(text) > 1800:
-            text = text[:1800] + " ...[truncated]"
-        pic = {"strong": "chart-like (strong)", "likely": "chart-like (likely)",
-               "no": "photo-like"}.get(p["picture"], "none")
-        if p["picture_detail"]:
-            pic += f" [{p['picture_detail']}]"
-        blocks.append(
-            f"--- PAGE {p['page']} ---\n"
-            f"title: {p['title'] or '(none)'}\n"
-            f"signals: excess_strokes={p['excess']:.0f} "
-            f"numeric_tokens={p['numerics']} images={p['images']} "
-            f"words={p['words']} picture={pic}\n"
-            f"text:\n{text}\n"
-        )
+def _page_block(p):
+    """The prompt's description of one candidate page."""
+    text = p["text"]
+    if len(text) > 1800:
+        text = text[:1800] + " ...[truncated]"
+    pic = {"strong": "chart-like (strong)", "likely": "chart-like (likely)",
+           "no": "photo-like"}.get(p["picture"], "none")
+    if p["picture_detail"]:
+        pic += f" [{p['picture_detail']}]"
     return (
-        f"DOCUMENT: {doc_label}\n"
-        f"CANDIDATE PAGES: {len(pages)}\n\n"
+        f"--- PAGE {p['page']} ---\n"
+        f"title: {p['title'] or '(none)'}\n"
+        f"signals: excess_strokes={p['excess']:.0f} "
+        f"numeric_tokens={p['numerics']} images={p['images']} "
+        f"words={p['words']} picture={pic}\n"
+        f"text:\n{text}\n"
+    )
+
+
+def build_ai_prompt(doc_label, pages, vocab_terms, part=None, of=None):
+    """One prompt covering `pages`. `part`/`of` label a split document, so the
+    model is told it is seeing a slice and not the whole thing."""
+    head = f"DOCUMENT: {doc_label}\n"
+    if of and of > 1:
+        head += f"PART: {part} of {of} (pages are a subset of this document)\n"
+    return (
+        head
+        + f"CANDIDATE PAGES: {len(pages)}\n\n"
         + AI_INSTRUCTIONS
         + "\nVOCABULARY (the only allowed keyword values):\n"
         + "\n".join(f"- {t}" for t in vocab_terms)
-        + "\n\nPAGES:\n\n" + "\n".join(blocks)
+        + "\n\nPAGES:\n\n" + "\n".join(_page_block(p) for p in pages)
     )
+
+
+def chunk_candidates(pages, vocab_terms):
+    """-> [[page, ...], ...], each small enough to be one prompt.
+
+    Almost always a single chunk: over a 177-document sample of the corpus the
+    median prompt is 7.1K chars and the largest 133K, so AI_MAX_PROMPT_CHARS
+    (400K) leaves every real document at exactly one call -- the economics the
+    whole backfill rests on. Splitting exists for the outliers, which before
+    2026-12-21 were not split but simply allowed to blow the context window.
+    """
+    # Fixed cost paid by every prompt: instructions + vocabulary + header.
+    overhead = len(build_ai_prompt("x" * 120, [], vocab_terms, 1, 2)) + 64
+    room = max(AI_MAX_PROMPT_CHARS - overhead, 1)
+    chunks, cur, cur_len = [], [], 0
+    for p in pages:
+        blen = len(_page_block(p)) + 1
+        # A single page that cannot fit alone still goes out alone: its text is
+        # capped at 1800 chars by _page_block, so this is unreachable in
+        # practice and is here so the loop can never produce an empty chunk.
+        if cur and cur_len + blen > room:
+            chunks.append(cur)
+            cur, cur_len = [], 0
+        cur.append(p)
+        cur_len += blen
+    if cur:
+        chunks.append(cur)
+    return chunks
 
 
 def iter_json_values(t):
@@ -582,23 +642,44 @@ def parse_ai_json(text, log=None):
     return out
 
 
-def adjudicate(doc_label, candidates, vocab, log):
+def adjudicate(doc_label, chunks, vocab, log, ai_state=None):
     """Ask the AI backend which candidate pages are charts.
 
+    `chunks` comes from chunk_candidates() and is normally a single group, in
+    which case this is the historical one-call-per-document behaviour. A split
+    document is adjudicated group by group and the verdicts concatenated; the
+    model is told which part it is looking at.
+
     Raises gallery_db-agnostic exceptions: AIUnavailable propagates so the
-    caller can stop the run and leave the rest for the next night."""
+    caller can stop the run and leave the rest for the next night.
+    PromptTooLong does NOT -- it is this one prompt's problem, so the caller
+    fails the document and carries on."""
     from ai_backend import get_client
-    prompt = build_ai_prompt(doc_label, candidates, sorted(vocab.terms.values()))
-    msg = get_client().messages.create(
-        model=AI_MODEL, max_tokens=AI_MAX_TOKENS,
-        system=AI_SYSTEM, messages=[{"role": "user", "content": prompt}],
-    )
-    verdicts = parse_ai_json(msg.content[0].text, log)
-    allowed = {p["page"] for p in candidates}
-    verdicts = [v for v in verdicts if v["page"] in allowed]
-    log(f"      AI: {len(verdicts)}/{len(candidates)} candidate page(s) "
-        f"confirmed  (in={msg.usage.input_tokens} out={msg.usage.output_tokens})")
-    return verdicts
+    terms = sorted(vocab.terms.values())
+    n = len(chunks)
+    out, in_tok, out_tok = [], 0, 0
+    for i, group in enumerate(chunks, 1):
+        prompt = build_ai_prompt(doc_label, group, terms, part=i, of=n)
+        msg = get_client().messages.create(
+            model=AI_MODEL, max_tokens=AI_MAX_TOKENS,
+            system=AI_SYSTEM, messages=[{"role": "user", "content": prompt}],
+        )
+        if ai_state is not None:
+            ai_state["budget"] -= 1
+            ai_state["calls"] += 1
+        verdicts = parse_ai_json(msg.content[0].text, log)
+        allowed = {p["page"] for p in group}
+        out += [v for v in verdicts if v["page"] in allowed]
+        in_tok += msg.usage.input_tokens
+        out_tok += msg.usage.output_tokens
+        if n > 1:
+            log(f"      AI part {i}/{n}: {len([v for v in verdicts if v['page'] in allowed])}"
+                f"/{len(group)} page(s) confirmed")
+    total = sum(len(g) for g in chunks)
+    log(f"      AI: {len(out)}/{total} candidate page(s) confirmed "
+        f"(in={in_tok} out={out_tok}"
+        + (f", {n} calls" if n > 1 else "") + ")")
+    return out
 
 
 # ─── PDF: extraction ─────────────────────────────────────────────────────────
@@ -609,7 +690,16 @@ def render_page(page, out_path):
 
 
 def extract_pdf(path, stamp, vocab, concepts, args, log, ai_state):
-    """-> ([chart dict], n_candidates, used_ai).
+    """-> ([chart dict], n_candidates, ai_status).
+
+    ai_status is one of:
+      "ai"       adjudicated by the model -- the document is settled.
+      "fallback" deterministic band only, because AI was off / unavailable /
+                 out of budget. NOT settled: a later AI-enabled run revisits it.
+      "beyond-ai" the prefilter failed to narrow the document enough for
+                 adjudication to be affordable. A deterministic verdict that
+                 re-running cannot improve, so it IS settled -- otherwise the
+                 document is re-opened and re-measured every single night.
 
     Opens the PDF, prefilters, adjudicates, renders. `ai_state` carries the
     run's AI budget and whether the backend has gone unavailable."""
@@ -621,21 +711,39 @@ def extract_pdf(path, stamp, vocab, concepts, args, log, ai_state):
         log(f"      {doc.page_count} page(s), template baseline "
             f"{baseline:.0f} strokes/page, {len(candidates)} candidate(s)")
         if not candidates:
-            return [], 0, False
+            return [], 0, "ai"
 
-        used_ai = False
-        if args.no_ai or ai_state["exhausted"] or ai_state["budget"] <= 0:
-            reason = ("--no-ai" if args.no_ai else
-                      "AI unavailable" if ai_state["exhausted"] else "budget spent")
+        def deterministic(reason):
             keep = [p for p in candidates if p["strong"]]
             log(f"      {reason}: keeping {len(keep)} high-confidence page(s)")
-            verdicts = [{"page": p["page"], "chart_title": p["title"] or None,
-                         "chart_type": None, "keywords": []} for p in keep]
+            return [{"page": p["page"], "chart_title": p["title"] or None,
+                     "chart_type": None, "keywords": []} for p in keep]
+
+        ai_status = "fallback"
+        if args.no_ai or ai_state["exhausted"] or ai_state["budget"] <= 0:
+            verdicts = deterministic(
+                "--no-ai" if args.no_ai else
+                "AI unavailable" if ai_state["exhausted"] else "budget spent")
         else:
-            verdicts = adjudicate(os.path.basename(path), candidates, vocab, log)
-            ai_state["budget"] -= 1
-            ai_state["calls"] += 1
-            used_ai = True
+            chunks = chunk_candidates(candidates, sorted(vocab.terms.values()))
+            if len(chunks) > AI_MAX_CALLS_PER_DOC:
+                # Not a failure and not retryable: say so plainly and settle it.
+                log(f"      !! {len(candidates)} of {doc.page_count} page(s) are "
+                    f"candidates and would need {len(chunks)} AI calls "
+                    f"(cap {AI_MAX_CALLS_PER_DOC}) -- the prefilter has not "
+                    f"narrowed this document, so it is not worth per-page rates")
+                verdicts = deterministic("beyond AI adjudication")
+                ai_status = "beyond-ai"
+            elif len(chunks) > ai_state["budget"]:
+                # Adjudicating only part of a document and then recording it
+                # would bake the missing pages in: all or nothing.
+                verdicts = deterministic(
+                    f"needs {len(chunks)} calls, {ai_state['budget']} left in "
+                    f"budget")
+            else:
+                verdicts = adjudicate(os.path.basename(path), chunks, vocab, log,
+                                      ai_state)
+                ai_status = "ai"
 
         by_page = {p["page"]: p for p in pages}
         charts = []
@@ -680,7 +788,7 @@ def extract_pdf(path, stamp, vocab, concepts, args, log, ai_state):
                 "page_num": str(v["page"]), "sequence_id": seq,
                 "keywords": resolved,
             })
-        return charts, len(candidates), used_ai
+        return charts, len(candidates), ai_status
     finally:
         doc.close()
 
@@ -715,6 +823,7 @@ def run(args, log):
     ai_state = {"budget": args.ai_budget, "calls": 0, "exhausted": False}
     processed = skipped = failed = n_charts = 0
     quota_stop = False
+    beyond_ai = 0
 
     for path, kind in docs:
         rel = os.path.relpath(path, PROJECT_ROOT).replace("\\", "/")
@@ -751,7 +860,7 @@ def run(args, log):
         # that is what the GC_<timestamp>_<n> naming convention refers to.
         stamp = open_stamp(stamps)
         try:
-            charts, n_cand, used_ai = extract_pdf(
+            charts, n_cand, ai_status = extract_pdf(
                 path, stamp, vocab, concepts, args, log, ai_state)
         except Exception as e:
             # AIUnavailable means the subscription window is spent: stop making
@@ -764,6 +873,13 @@ def run(args, log):
                 ai_state["exhausted"] = True
                 quota_stop = True
                 break
+            # PromptTooLong is this document's problem, not the backend's. Fail
+            # the one document and keep going: treating it as a quota stop is
+            # what parked the whole queue behind a single file from 2026-12-07.
+            if type(e).__name__ == "PromptTooLong":
+                log(f"      !! prompt too long for this document, skipping it: {e}")
+                failed += 1
+                continue
             log(f"      !! failed: {e}")
             log(traceback.format_exc().rstrip())
             failed += 1
@@ -809,8 +925,13 @@ def run(args, log):
             "scanned_at": dt.datetime.now().isoformat(timespec="seconds"),
             "candidates": n_cand,
             # False => screened by the deterministic band only, so a later
-            # AI-enabled run should revisit this document.
-            "ai_pass": bool(used_ai or (args.no_ai is False and n_cand == 0)),
+            # AI-enabled run should revisit this document. "beyond-ai" counts as
+            # settled: the document is past what adjudication can do, and that
+            # verdict is deterministic, so revisiting it would re-open and
+            # re-measure a huge PDF every night to reach the same answer.
+            "ai_pass": bool(ai_status in ("ai", "beyond-ai")
+                            or (args.no_ai is False and n_cand == 0)),
+            "ai_status": ai_status,
             "charts": [{"chart_id": c["chart_id"], "file": c["file"],
                         "page_num": c["page_num"],
                         "chart_type": c["chart_type"],
@@ -819,6 +940,8 @@ def run(args, log):
         }
         processed += 1
         n_charts += len(charts)
+        if ai_status == "beyond-ai":
+            beyond_ai += 1
         if not args.dry_run and processed % 20 == 0:
             save_state(state)       # checkpoint, so a crash keeps the progress
 
@@ -847,6 +970,8 @@ def run(args, log):
         line += " | DRY RUN"
     if failed:
         line += f" | {failed} failed"
+    if beyond_ai:
+        line += f" | {beyond_ai} beyond AI adjudication"
     if quota_stop:
         line += " | STOPPED: AI quota"
     if report and report["repaired"]:

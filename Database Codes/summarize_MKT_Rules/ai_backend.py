@@ -55,6 +55,77 @@ class AIUnavailable(RuntimeError):
     above all the Claude subscription usage limit. Callers should stop making
     calls and leave their output unwritten, so a later run can fill it in."""
 
+
+class PromptTooLong(RuntimeError):
+    """This one prompt exceeded the model's context window.
+
+    Deliberately NOT an AIUnavailable: the backend is healthy and every other
+    prompt will go through. Only the caller's own input was too big, so the
+    caller should shrink or split it, or give up on this one item -- and the run
+    must carry on. Subclasses RuntimeError so callers that only know about
+    `AIUnavailable` treat it as an ordinary per-item failure."""
+
+
+# `api_error` values that mean "the subscription/rate window is spent", as
+# opposed to "this particular request was bad". Only these may stop a whole run.
+_QUOTA_API_ERRORS = ("rate_limit_error", "overloaded_error")
+_QUOTA_TEXT_MARKERS = ("usage limit", "limit reached", "rate limit")
+_TOO_LONG_MARKERS = ("prompt_too_long", "prompt is too long",
+                     "context window", "too many tokens")
+
+
+def _classify_cli_failure(returncode, detail):
+    """-> the exception to raise for a non-zero `claude` CLI exit.
+
+    The CLI reports *why* it failed inside the JSON payload it still prints on
+    stdout, so read that before falling back to substring sniffing.
+
+    History: the only quota test used to be `"duration_api_ms":0` -- no API
+    request was made, so the CLI must have declined locally, so the window must
+    be spent. That proxy is wrong for anything the CLI rejects BEFORE it calls
+    the API, and `prompt_too_long` is exactly that: zero duration, zero tokens,
+    and nothing to do with quota. From 2026-12-07 one 1,669-page table dump in
+    the gallery corpus hit it every night, was misread as "out of quota", and
+    stopped the whole AI step -- parking every remaining document behind a file
+    that would never succeed. Check the explicit error first; keep the
+    zero-duration proxy only as the last resort it always should have been.
+    """
+    payload, low = {}, detail.lower()
+    # The payload is usually the last/only JSON object on stdout.
+    start = detail.find("{")
+    if start != -1:
+        try:
+            payload = json.loads(detail[start:])
+        except ValueError:
+            payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+
+    api_error = str(payload.get("api_error") or "").lower()
+    result_txt = str(payload.get("result") or "").lower()
+
+    # 1. An explicit over-long prompt. Never a quota stop.
+    if (any(m in api_error for m in _TOO_LONG_MARKERS)
+            or any(m in result_txt for m in _TOO_LONG_MARKERS)):
+        return PromptTooLong(f"claude CLI exited {returncode}: {detail}")
+
+    # 2. An explicit quota / rate / overload error.
+    if (any(m in api_error for m in _QUOTA_API_ERRORS)
+            or any(m in result_txt for m in _QUOTA_TEXT_MARKERS)
+            or any(m in low for m in _QUOTA_TEXT_MARKERS)):
+        return AIUnavailable(f"claude CLI exited {returncode}: {detail}")
+
+    # 3. The CLI named some OTHER api_error: a bad request, not a spent window.
+    if api_error:
+        return RuntimeError(f"claude CLI exited {returncode}: {detail}")
+
+    # 4. Nothing explicit. No API request was made at all -> the CLI declined
+    #    locally, which in practice still means the subscription window is up.
+    if '"duration_api_ms":0' in low.replace(" ", ""):
+        return AIUnavailable(f"claude CLI exited {returncode}: {detail}")
+
+    return RuntimeError(f"claude CLI exited {returncode}: {detail}")
+
 DEFAULT_CLAUDE_EXE = os.path.join(
     os.environ.get("USERPROFILE", r"C:\Users\chunl"), ".local", "bin", "claude.exe"
 )
@@ -181,14 +252,7 @@ class _CliMessages:
             # field, near the end, and a 300-char truncation cut it off -- which
             # is why a week of nightly runs never recorded why the AI failed.
             detail = (proc.stderr or proc.stdout or "").strip()
-            low = detail.lower()
-            # No API request was made (duration_api_ms 0 / no tokens) and the CLI
-            # exited non-zero -> it declined locally, which in practice means the
-            # subscription window is used up.
-            quota = ("usage limit" in low or "limit reached" in low
-                     or "rate limit" in low or '"duration_api_ms":0' in low.replace(" ", ""))
-            err = AIUnavailable if quota else RuntimeError
-            raise err(f"claude CLI exited {proc.returncode}: {detail}")
+            raise _classify_cli_failure(proc.returncode, detail)
         try:
             data = json.loads(proc.stdout)
         except ValueError as e:
@@ -196,7 +260,10 @@ class _CliMessages:
                 f"claude CLI did not return JSON: {proc.stdout.strip()[:300]}"
             ) from e
         if data.get("is_error"):
-            raise RuntimeError(f"claude CLI error result: {str(data)[:300]}")
+            # Exit 0 with is_error set: same reasons, same classification, so a
+            # prompt-length rejection that arrives this way is not a quota stop
+            # either. Pass the whole payload -- the reason is inside it.
+            raise _classify_cli_failure(0, json.dumps(data))
         text = (data.get("result") or "").strip()
         usage = data.get("usage") or {}
         # `input_tokens` alone is 2-4 on this path: the CLI books the real

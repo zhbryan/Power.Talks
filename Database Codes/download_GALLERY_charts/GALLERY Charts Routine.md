@@ -75,6 +75,34 @@ text and measurements go to Claude in a **single call per document** — that is
 what makes a multi-thousand-document backfill affordable. It returns which
 pages really are charts, the chart type, the title, and the keywords.
 
+#### When a document will not fit one call
+
+Measured over a 177-document sample, the median prompt is 7.1K chars, p90 28K,
+p99 81K and the largest 133K. `AI_MAX_PROMPT_CHARS` is 400K, so **every real
+document still goes in exactly one call**; `chunk_candidates()` splits anything
+larger, up to `AI_MAX_CALLS_PER_DOC` (4) parts.
+
+Past that cap the document is recorded from the deterministic band alone and
+logged as **`beyond AI adjudication`**. That is not a failure and not retried:
+`ai_status` is stored as `beyond-ai` and `ai_pass` as true, because the verdict
+is deterministic and revisiting would re-open a huge PDF nightly to reach the
+same answer.
+
+What hits the cap is a document the prefilter never narrowed. The BOARD
+2011-04-19 price-correction dumps are the case it was written for: 1,669 pages
+of raw SCED price rows, stroke baseline 0, **1,664 candidates (99.7% of pages),
+0 of them strong**, and a 2.88M-char prompt — 22× the largest genuine document
+in the corpus. Every one of those candidates qualified on `numeric_tokens`
+alone. A prefilter that selects 99.7% of a document has discriminated nothing,
+and there is no chart in any of those pages to find.
+
+> **Do not "fix" this by tightening the numerics rule.** It was measured on
+> 2026-12-21 against 711 confirmed chart pages across 140 documents: **8.4% (60
+> pages) became candidates on `numeric_tokens` and nothing else** — no stroke
+> excess, no picture, no image. Dropping or raising that rule would lose about
+> one real chart in twelve. The rule is sound; it is the *volume* on a table
+> dump that needed bounding.
+
 ### Workbooks are not a source (removed 2026-11-19)
 
 Until 2026-11-19 the routine also exported chart objects out of .xlsx/.xls
@@ -279,6 +307,22 @@ All thresholds sit together at the top of
 | `IMG_MAX_COLORS` | palette size above which a picture reads as a photograph |
 | `STRONG_*` | the `--no-ai` high-confidence band |
 | `RENDER_DPI` | PDF page render resolution (150 ≈ the PNGs already in GALLERY) |
+| `AI_MAX_PROMPT_CHARS` | ceiling on one adjudication prompt (400K ≈ 100K tokens) |
+| `AI_MAX_CALLS_PER_DOC` | most calls one document may be worth before `beyond-ai` |
+
+* **`STOPPED: AI quota` when the subscription is clearly fine.** Check what the
+  log actually recorded under `!! AI backend unavailable`. Until 2026-12-21 the
+  only quota test in `ai_backend.py` was `"duration_api_ms":0` — no API request
+  was made, so the CLI must have declined locally, so the window must be spent.
+  That proxy is wrong for anything the CLI rejects *before* calling the API.
+  A `prompt_too_long` rejection has zero duration, zero tokens and nothing to do
+  with quota, and because `AIUnavailable` tells the extractor to stop the whole
+  run, **one oversized document parked every remaining document behind it** —
+  nightly, from 2026-12-07, until the queue was found stuck on the same file.
+  `_classify_cli_failure()` now reads the payload's `api_error` first and raises
+  `PromptTooLong` (a plain `RuntimeError` subclass, so it fails one document and
+  the run continues). If you add a new quota heuristic, keep the explicit error
+  ahead of any zero-duration guess.
 
 * **A chart was missed.** Run with `--dry-run --redo-file <name>` and read the
   per-page signals in the log. If the page never became a *candidate*, loosen a

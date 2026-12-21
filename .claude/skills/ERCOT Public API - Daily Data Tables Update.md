@@ -116,15 +116,50 @@ loading nothing:
 | `no-archives` | the product listed no postings at all in the window |
 | `empty` | a posting was found and held no rows |
 | `cap-*` | gave up after MAX_DOWNLOADS without a match |
-| `Seeded 0/N` | the whole pass loaded nothing (2026-09-07 did this and exited 0) |
+| `Seeded 0/N` | the pass attempted a load and loaded nothing (2026-09-07 did this and exited 0) |
 
-`date-not-found` ran every night for NP6-344/345/346 from 2026-11-08 while the
-step exited 0, and the three tables stayed dead for eighteen days. Before
-concluding the loader is broken, check the product's posting time against the
-run time: those three publish at 05:50, after the routine has finished.
+Deliberate skips stay silent and still exit 0: `delayed-skip`, `late-skip`,
+`exists-skip`, `curated-skip`, `rtd-excluded` and `retired` are decisions, not
+failures. `Seeded 0/N` only fails when at least one product was actually
+attempted — a pass made up entirely of skips decided there was nothing to fetch
+and says so.
 
-Deliberate skips stay silent and still exit 0: `delayed-skip`, `exists-skip`,
-`curated-skip` and `rtd-excluded` are decisions, not failures.
+### The 05:50 products: `late-skip`, not `date-not-found`
+
+NP6-344/345/346 (Actual System Load by study area / weather zone / forecast
+zone) post content day D at **05:50 on D+1**, hours after the 01:00 routine has
+asked for day D. The file does not exist yet, so coming back empty is the
+correct answer, not a fault.
+
+This bit twice, in opposite directions:
+
+1. From 2026-11-08 the pass printed `date-not-found` and exited 0, so the
+   routine wrote `-> OK` over three dead tables for eighteen days.
+2. Making barren statuses exit 1 on 2026-11-26 closed that blind spot but then
+   reported `FAIL(1)` *every night* for a race that was expected and already
+   handled. A nightly failure that is always benign is how a real one gets
+   missed.
+
+Since 2026-12-21 the `--date` pass skips a `LATE_PUBLISH` product **only while
+its posting is genuinely not due yet** (`_late_publish_due`), printing
+`late-skip  (posts 05:50 on <date>; heal pass owns it)` and exiting 0. Step 4's
+`--auto` heal pass loads day D from the D+1 posting on the following night, and
+has done so without a miss since 2026-10-15.
+
+The guard is time-aware, not a blanket exemption:
+
+| Situation | Behaviour |
+|---|---|
+| 01:00 routine asks for yesterday | `late-skip`, exit 0 — heal pass takes it tomorrow |
+| Hand run after 05:50 for yesterday | loads normally |
+| Hand backfill of an old day | loads normally |
+| Posting **is** due and still missing | `date-not-found`, exit 1 — a real failure |
+
+The publish clock is read back from the catalogue's `lastPostDatetime`, not
+hard-coded, so if ERCOT moves the 05:50 slot nothing needs editing; only
+*membership* of `LATE_PUBLISH` is a human judgement. If a `date-not-found`
+appears for a product that turns out to publish after the run, add it to
+`LATE_PUBLISH` rather than widening the barren-status rule.
 
 ## Order: market data runs FIRST
 
@@ -275,12 +310,15 @@ Scope is tier B minus the delayed set, because a 60-day disclosure is always
 
 `--auto` also retires the 05:50 problem without a special case: NP6-344/345/346
 publish after the routine finishes, so their day lands on the following night's
-heal instead of being lost.
+heal instead of being lost. The `--date` pass no longer reports those three as
+failures while it waits — see "The 05:50 products" above. This pass is what
+makes `late-skip` safe, so if you ever drop `--auto` from the routine, the three
+tables go one day stale per night with nothing complaining.
 
 ## Run it by hand
 
 ```bash
-cd "E:\wamp64\www\Power.Talks\Database Codes\ercot_api"
+cd "D:\wamp64\www\Power.Talks\Database Codes\ercot_api"
 
 # Nightly-equivalent: create missing + upload yesterday into all tables
 py -3 seed_data_product_tables.py --date 2026-08-27 --all --reseed-existing
