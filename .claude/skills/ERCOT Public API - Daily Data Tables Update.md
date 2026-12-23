@@ -308,6 +308,53 @@ closes a long hole a chunk per night.
 Scope is tier B minus the delayed set, because a 60-day disclosure is always
 ~61 days "behind" by design and `--latest` already keeps it current.
 
+#### Interior gaps: the watermark hides them
+
+Filling forward from `MAX(content_date)` only ever repairs the TRAILING edge. It
+cannot see a hole behind the watermark, and step 2 of the routine pins that
+watermark to yesterday on every healthy night, so after any multi-night outage
+the hole is permanent and silent.
+
+2026-12-17..19 is the case that proved it. The machine slept from 12-16 21:03
+and never woke -- `powercfg` has **Allow wake timers enabled on AC but disabled
+on DC**, so the 01:00 trigger could not fire on battery, and the battery then
+died (unexpected shutdown logged 12-19 15:42). Three nights missed. On 12-20,
+*hours after* the outage, the heal pass reported **3 of 41 reports behind** --
+only the three 05:50 late-publishers -- while **31 tables quietly kept holes**.
+The `--date` pass had already loaded 12-19 and moved every watermark past the
+damage.
+
+So `heal_window()` now reports two kinds of work:
+
+| Kind | What it means |
+|---|---|
+| `Nd behind` | trailing edge — days after the newest the table holds |
+| `N interior gaps (a..b)` | days with **no rows at all** behind the watermark |
+
+A day counts as an interior gap only if the report has rows both before and
+after it. The "before" evidence may come from `ANCHOR_DAYS` (7) before the
+lookback, or a hole starting exactly at the lookback edge would have nothing in
+front of it — with `--max-days 10` on 12-22 that would have caught a 12-16..19
+outage but hidden a 12-12..15 one.
+
+**Empty days that are supposed to be empty.** Plenty of these reports post only
+when something happens (`Chron - Hourly, when needed`, event triggers), so a day
+with no rows is their normal. Each interior day is therefore asked for **once**:
+if it is still empty after the attempt, it is recorded in that report's own
+state file under `heal_tried` and never asked for again. A day the attempt
+actually filled is never recorded, so it stays eligible if it empties again.
+Without that memory this pass would re-download the same empty day every night
+forever. The first run after this change is the expensive one — every sparse
+report spends one attempt per empty day before the memory settles.
+
+Horizon: a hole older than `--max-days` is out of scope by design and belongs to
+an explicit `--since/--until` backfill, not to a nightly heal.
+
+> Presence is read with `SELECT DISTINCT <content_date>`, not a `COUNT(*)` per
+> day. A day with no rows simply does not come back, and on the content-date
+> index it is an index-only scan — which matters because NP4-212-CD alone
+> carries ~185k rows a day and this runs for every report every night.
+
 `--auto` also retires the 05:50 problem without a special case: NP6-344/345/346
 publish after the routine finishes, so their day lands on the following night's
 heal instead of being lost. The `--date` pass no longer reports those three as
