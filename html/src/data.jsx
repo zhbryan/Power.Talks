@@ -100,6 +100,8 @@ const NPRR_PENDING = [
   { n: 1354, title: "General Improvements to the Firm Fuel Supply Service" },
   { n: 1355, title: "Implementation of Electronic Real-Time Operations Communications" },
   { n: 1356, title: "Protocol Cleanup of Section 16.11, Financial Security for Counter-Parties" },
+  { n: 1357, title: "As-Built GREDP Language for IRRs" },
+  { n: 1358, title: "400-Yard Rule Exemption" },
 ];
 
 const NPRR_APPROVED = [
