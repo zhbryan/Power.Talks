@@ -49,17 +49,27 @@ CATALOG = os.path.join(PROJECT_ROOT, "Documents Database", "ERCOT.PUBAPI",
                        "emil_products_latest.json")
 
 # ── Editorial half: the chart catalogue ──────────────────────────────────────
-# (category, [(topic, [table stems], note)]). Table stems are matched as a
-# prefix against the real table names, so the schema's truncated names still
-# resolve — np4_443_cd_hourly_system_wide_and_regional_solar_fo matches "np4_443".
+# (category, [(topic, [sources], note)]). A source is either an EMIL product
+# stem — np4_443 resolves to np4_443_cd_hourly_system_wide_and_regional_solar_fo
+# and the product is judged by its freshest member — or ONE specific table,
+# named by any prefix unique to it (np4_196_m_pricecorrection_dam_spp).
+#
+# Name a table when the product posts several unrelated reports under one id.
+# NP4-197-M posts eleven, from RTM settlement-point prices to shadow prices, so
+# a product-level source reports whichever member happens to carry the most
+# rows: the RTM price-correction topic read as STALE off the bus-LMP table
+# while the SPP table it actually charts was fine.
 TOPICS = [
  ("Prices & settlement", [
   ("DAM settlement-point prices by hub / load zone", ["np4_190"], "built — Stats Illustrator"),
   ("DAM hourly LMPs — nodal surface, biggest movers", ["np4_183"], ""),
   ("Hub-to-hub and hub-to-load-zone basis spreads", ["np4_190"], ""),
   ("DAM system lambda against hub price", ["np4_523", "np4_190"], ""),
-  ("Price-correction frequency and magnitude", ["np4_196", "np4_197"], ""),
-  ("Real-time LMPs by electrical bus / resource node", ["np6_787", "np6_788"], ""),
+  ("DAM price-correction frequency and magnitude",
+   ["np4_196_m_pricecorrection_dam_spp"], ""),
+  ("RTM price-correction frequency and magnitude",
+   ["np4_197_m_pricecorrection_rtm_spp"], ""),
+  ("Real-time LMPs by resource node", ["np6_788"], ""),
   ("SCED system lambda, capped vs uncapped", ["np6_322"], ""),
   ("Real-time price adders (RDPA, RUC, RMR, reliability)", ["np6_323", "np6_324"], ""),
   ("Price for SOG and LMP by SOG including adders", ["np6_326", "np6_327"], ""),
@@ -149,9 +159,25 @@ TOPICS = [
 # scaffolding, not ERCOT reports.
 NON_REPORT = {"data_products", "emil_product"}
 
-READY, PARTIAL, STALE, MISSING = "ready", "partial", "stale", "missing"
-MARK = {READY: "READY", PARTIAL: "PARTIAL", STALE: "STALE", MISSING: "NO TABLE"}
-RANK = {READY: 0, PARTIAL: 1, STALE: 2, MISSING: 3}
+READY, PARTIAL, QUIET, STALE, MISSING = ("ready", "partial", "quiet",
+                                          "stale", "missing")
+MARK = {READY: "READY", PARTIAL: "PARTIAL", QUIET: "QUIET", STALE: "STALE",
+        MISSING: "NO TABLE"}
+# QUIET sits between PARTIAL and STALE: worse than a thin report, better than
+# one that has stopped arriving. A topic takes its weakest source's rank, so a
+# quiet source must not drag a topic all the way to stale.
+RANK = {READY: 0, PARTIAL: 1, QUIET: 2, STALE: 3, MISSING: 4}
+
+
+def event_driven(freq) -> bool:
+    """Does this report post only when ERCOT issues the event?
+
+    Kept in step with window_ceiling() in html/api/chart_builder.php, which
+    tests the same string for the same reason. "Event - Per DAM Run" also
+    begins "Event -" but fires daily, so it is NOT event-driven in this sense:
+    it has no trouble filling a fortnight.
+    """
+    return "as needed" in str(freq or "").lower()
 
 
 def db_config():
@@ -268,6 +294,7 @@ def survey(conn, window_days):
 
     freqs = load_frequencies()
     info = {}
+    by_table = {}
     members = {}
     for tbl, datecol in sorted(tables.items()):
         stem = "_".join(tbl.split("_")[:2])
@@ -277,6 +304,9 @@ def survey(conn, window_days):
                "expect": expected_per_day(freq), "last": None, "days": 0,
                "rows": 0, "ivals": 0, "per_day": 0.0, "ivals_per_day": 0.0,
                "status": STALE}
+        # Same object as the one `_best` may file under the product stem; it is
+        # filled in below, so this sees the finished measurement either way.
+        by_table[tbl] = rec
         if not datecol:
             rec["status"] = STALE
             info[stem] = _best(info.get(stem), rec)
@@ -306,7 +336,16 @@ def survey(conn, window_days):
         fill = min(1.0, rec.get("ivals_per_day", 0) / rec["expect"]) if rec["expect"] else 0
         fresh = rec["days"] >= max(2, window_days // 3)
         if not rec["days"]:
-            rec["status"] = STALE
+            # An event-driven report has nothing to publish until ERCOT issues
+            # the event, and price corrections land a handful of times a year.
+            # An empty window means "nothing happened", not "the feed broke" --
+            # but STALE is what the website's panel disables, so reporting it
+            # that way greyed out a topic whose table holds good history and
+            # buried the genuinely broken feeds among the merely dormant ones.
+            # `last` comes from an unfiltered MAX(), so it is the newest date in
+            # the whole table: non-null means there IS something to chart.
+            rec["status"] = (QUIET if event_driven(rec["freq"]) and rec["last"]
+                             else STALE)
         elif rec["expect"] > 1 and fill < 0.5:
             rec["status"] = PARTIAL
         elif not fresh:
@@ -319,7 +358,31 @@ def survey(conn, window_days):
     # than quietly describing a family by one member.
     for stem, rec in info.items():
         rec["members"] = members.get(stem, 1)
-    return info
+    return info, by_table
+
+
+def resolve(info, by_table, key):
+    """The measurement a topic source stands for, or None if nothing matches.
+
+    A two-segment product stem hits `info` directly. Anything longer is matched
+    as a prefix against real table names and must land on exactly one: an
+    ambiguous prefix returns None and shows up as a missing source in the
+    document, which is the honest answer and louder than silently charting the
+    wrong member."""
+    rec = info.get(key)
+    if rec is not None:
+        return rec
+    hits = [t for t in by_table if t.startswith(key)]
+    if len(hits) != 1:
+        return None
+    # `members` counts a product's reports; a named table is one report.
+    return dict(by_table[hits[0]], members=1)
+
+
+def product_stem(key):
+    """np4_196_m_pricecorrection_dam_spp -> np4_196, so a topic that names a
+    table still counts as covering its product in the orphan list."""
+    return "_".join(key.split("_")[:2])
 
 
 def slug(title):
@@ -335,7 +398,7 @@ def slug(title):
     return "".join(out).strip("-")
 
 
-def catalogue(info, window_days):
+def catalogue(info, by_table, window_days):
     """The machine-readable half: what the website's panel reads.
 
     Carries the *measurement* (status, fill, last seen, cadence) and the
@@ -349,7 +412,7 @@ def catalogue(info, window_days):
         for title, stems, note in topics:
             srcs = []
             for stem in stems:
-                rec = info.get(stem)
+                rec = resolve(info, by_table, stem)
                 if not rec:
                     srcs.append({"stem": stem, "table": None, "status": MISSING,
                                  "fill": None, "last": None, "freq": None,
@@ -393,7 +456,7 @@ def catalogue(info, window_days):
     }
 
 
-def render(info, window_days):
+def render(info, by_table, window_days):
     now = datetime.now()
     lines = []
     w = lines.append
@@ -410,16 +473,20 @@ def render(info, window_days):
     tally = defaultdict(int)
     for _cat, topics in TOPICS:
         for name, stems, _note in topics:
-            sts = [info.get(s, {}).get("status", MISSING) for s in stems]
+            sts = [(resolve(info, by_table, s) or {}).get("status", MISSING)
+                   for s in stems]
             tally[max(sts, key=lambda s: RANK[s])] += 1
     total = sum(tally.values())
     w(f"**{total} chart topics** across {len(TOPICS)} categories — "
-      f"{tally[READY]} ready, {tally[PARTIAL]} partial, "
+      f"{tally[READY]} ready, {tally[PARTIAL]} partial, {tally[QUIET]} quiet, "
       f"{tally[STALE]} stale, {tally[MISSING]} with no table yet.")
     w("")
     w("A topic is only as ready as its weakest source table. *Partial* almost "
       "always means a sub-hourly report is holding a fraction of its intervals, "
-      "not that the data is unavailable upstream.")
+      "not that the data is unavailable upstream. *Quiet* is an event-driven "
+      "report that holds history but published nothing in the window — ERCOT "
+      "issued no such event, which is working as intended. *Stale* is the one "
+      "that wants attention: a report on a schedule that has stopped arriving.")
     w("")
 
     used = set()
@@ -432,7 +499,8 @@ def render(info, window_days):
             sts, bits = [], []
             for s in stems:
                 used.add(s)
-                rec = info.get(s)
+                used.add(product_stem(s))
+                rec = resolve(info, by_table, s)
                 if not rec:
                     sts.append(MISSING)
                     bits.append(f"`{s}`?")
@@ -498,11 +566,11 @@ def main():
                            password=cfg["password"], database=cfg["database"],
                            port=int(cfg["port"]))
     try:
-        info = survey(conn, args.days)
+        info, by_table = survey(conn, args.days)
     finally:
         conn.close()
 
-    doc = render(info, args.days)
+    doc = render(info, by_table, args.days)
     if args.stdout:
         sys.stdout.write(doc)
         return 0
@@ -519,7 +587,7 @@ def main():
           f"{ready} topic row(s) ready")
 
     # Second output, same run: the website's topic list.
-    cat = catalogue(info, args.days)
+    cat = catalogue(info, by_table, args.days)
     os.makedirs(os.path.dirname(JSON_PATH), exist_ok=True)
     with open(JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(cat, f, indent=1, ensure_ascii=False)
@@ -529,7 +597,7 @@ def main():
             by[t["status"]] += 1
     print(f"Wrote {JSON_PATH}")
     print(f"  {cat['topic_count']} topics in {len(cat['categories'])} categories "
-          f"({by[READY]} ready, {by[PARTIAL]} partial, "
+          f"({by[READY]} ready, {by[PARTIAL]} partial, {by[QUIET]} quiet, "
           f"{by[STALE] + by[MISSING]} stale)")
     return 0
 
