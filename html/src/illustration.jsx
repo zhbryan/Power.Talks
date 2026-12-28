@@ -1402,6 +1402,27 @@ function siFmt(v) {
   return v.toFixed(a < 10 ? 1 : 0);
 }
 
+// siFmt rounds anything under ten to a single decimal, which erases a price
+// CORRECTION: most of them are a cent, and five ticks all reading "0.0" is an
+// axis with no information on it. These two keep the digits that carry it.
+function siNum(v) {
+  if (v == null || isNaN(v)) return "";
+  const a = Math.abs(v);
+  if (a >= 1e4) return siFmt(v);
+  if (a === 0) return "0";
+  return v.toFixed(a >= 10 ? 2 : a >= 0.1 ? 2 : a >= 0.01 ? 3 : 4);
+}
+
+// One decimal count for every tick on an axis, chosen from the range it spans,
+// so the ticks line up as a column of numbers rather than a ragged mix.
+function siTickFmt(lo, hi) {
+  const span = Math.abs(hi - lo);
+  if (!isFinite(span) || span === 0) return siNum;
+  const dp = span >= 100 ? 0 : span >= 10 ? 1 : span >= 1 ? 2 : span >= 0.1 ? 3 : 4;
+  return v => (v == null || isNaN(v)) ? ""
+            : (Math.abs(v) >= 1e4 ? siFmt(v) : v.toFixed(dp));
+}
+
 // 'YYYY-MM-DD' -> 'Mon 11/15', for the per-day x-axis labels.
 function siDayLabel(iso) {
   if (!iso) return "";
@@ -1447,29 +1468,108 @@ function siUseWidth() {
 
 // Shared chrome for a time-series plot over the window: y gridlines + labels,
 // one labelled band per day, and dashed separators on the day boundaries.
-function SIFrame({ W, H, days, padL, sy, yticks, children }) {
+// Which Time-period chips a table offers. The endpoint publishes max_days from
+// window_ceiling(), and the chips never offer a span it would clamp -- a chip
+// reading "3 years" that silently returns 92 days is worse than no chip.
+//
+// An event-driven report (a price correction posts a handful of times a year)
+// gets the long ladder INSTEAD of the short one, not alongside it: 24 hours of
+// a report that fires six times a year is an empty chart every time.
+const SI_PRESETS_SHORT = [["Last 24 h", 1], ["7 days", 7], ["30 days", 30]];
+const SI_PRESETS_LONG  = [["Quarter", 92], ["Half year", 183],
+                          ["Year", 365], ["3 years", 1095]];
+
+function siPresets(tbl) {
+  const cap = Number((tbl || {}).max_days || 92);
+  const ladder = cap >= 1096 ? SI_PRESETS_LONG : SI_PRESETS_SHORT;
+  return ladder.filter(([, v]) => v <= cap).concat([["Custom", "custom"]]);
+}
+
+function siDefaultPreset(tbl) {
+  return Number((tbl || {}).max_days || 92) >= 1096 ? 365 : 7;
+}
+
+const SI_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// Where the marks go on a long axis, and what is written under them.
+//
+// SIFrame's own default is a gridline and a label per DAY, which is right for
+// the 24-hour and 7-day windows the dashboard draws and absurd for the windows
+// a correction chart needs: a quarter is 92 labels and the three-year preset is
+// 1,096 of them on about 900 pixels. So the endpoint names the unit the axis is
+// in — weeks up to half a year, months beyond — and this lands the marks on the
+// real calendar boundaries rather than every nth day from the left edge, which
+// is the difference between "Jan, Feb, Mar" and "Jan 3, Feb 2, Mar 4".
+function siXMarks(days, unit) {
+  if (!unit || !(days || []).length) return null;
+  const n = days.length;
+  const at = [];
+  for (let i = 0; i < n; i++) {
+    const d = new Date(days[i] + "T00:00:00");
+    // The first mark is the window's own start, which is usually mid-week or
+    // mid-month: a short first bucket is what the window actually holds.
+    if (i === 0 || (unit === "month" ? d.getDate() === 1 : d.getDay() === 1)) {
+      at.push({ i: i, d: d });
+    }
+  }
+  if (!at.length) return null;
+  return at.map((m, k) => ({
+    i: m.i,
+    span: (k + 1 < at.length ? at[k + 1].i : n) - m.i,
+    // No rule above the first mark: that line is the axis itself.
+    edge: k > 0,
+    label: unit === "month"
+      ? SI_MON[m.d.getMonth()]
+        + (k === 0 || m.d.getMonth() === 0 ? " '" + String(m.d.getFullYear()).slice(2) : "")
+      : SI_MON[m.d.getMonth()] + " " + m.d.getDate(),
+  }));
+}
+
+function SIFrame({ W, H, days, padL, sy, yticks, fmt, xticks, children }) {
   const x0 = padL, x1 = W - 12, y0 = 12, y1 = H - 26;
   const n = Math.max(1, (days || []).length);
   const band = (x1 - x0) / n;
   const every = band < 40 ? 2 : 1;          // label every other day when tight
+  // Every existing caller wants siFmt; only the box plot, whose axis can span
+  // a single cent, asks for something finer.
+  const tick = fmt || siFmt;
+  // Calendar marks, where the chart asked for them. Labels are thinned to
+  // whatever fits; the rules all stay, because a dropped rule loses a boundary
+  // while a dropped label only loses its name.
+  const marks = (xticks && xticks.length) ? xticks : null;
+  const mEvery = marks
+    ? Math.max(1, Math.ceil(44 / Math.max(1, band * (n / marks.length))))
+    : 1;
   return (
     <React.Fragment>
       {yticks.map((t, k) => (
         <g key={"y" + k}>
           <line x1={x0} x2={x1} y1={sy(t)} y2={sy(t)} className="si-gl" />
-          <text x={x0 - 6} y={sy(t) + 3} className="si-tick" textAnchor="end">{siFmt(t)}</text>
+          <text x={x0 - 6} y={sy(t) + 3} className="si-tick" textAnchor="end">{tick(t)}</text>
         </g>
       ))}
-      {(days || []).map((d, i) => (
-        <g key={"d" + i}>
-          {i > 0 && <line x1={x0 + band * i} x2={x0 + band * i} y1={y0} y2={y1} className="si-day" />}
-          {i % every === 0 && (
-            <text x={x0 + band * (i + 0.5)} y={H - 8} className="si-tick" textAnchor="middle">
-              {band < 54 ? siDayLabel(d).split(" ")[1] : siDayLabel(d)}
-            </text>
-          )}
-        </g>
-      ))}
+      {marks
+        ? marks.map((m, i) => (
+            <g key={"m" + i}>
+              {m.edge && <line x1={x0 + band * m.i} x2={x0 + band * m.i}
+                               y1={y0} y2={y1} className="si-day" />}
+              {i % mEvery === 0 && (
+                <text x={x0 + band * (m.i + m.span / 2)} y={H - 8}
+                      className="si-tick" textAnchor="middle">{m.label}</text>
+              )}
+            </g>
+          ))
+        : (days || []).map((d, i) => (
+            <g key={"d" + i}>
+              {i > 0 && <line x1={x0 + band * i} x2={x0 + band * i} y1={y0} y2={y1} className="si-day" />}
+              {i % every === 0 && (
+                <text x={x0 + band * (i + 0.5)} y={H - 8} className="si-tick" textAnchor="middle">
+                  {band < 54 ? siDayLabel(d).split(" ")[1] : siDayLabel(d)}
+                </text>
+              )}
+            </g>
+          ))}
       {children}
     </React.Fragment>
   );
@@ -1600,7 +1700,7 @@ function SIXY({ series, days, hours, height, yLabel, domain }) {
 // Negative values stack DOWNWARD from zero rather than cancelling positives in
 // the same column: ERCOT prices go negative, and a bar that silently nets +40
 // against -40 into nothing would be a lie about a busy interval.
-function SIStack({ series, days, hours, height, yLabel }) {
+function SIStack({ series, days, hours, height, yLabel, minBarPx }) {
   const [ref, cw] = siUseWidth();
   const H = height || SI_H;
   const W = cw > 0 ? cw : 920;
@@ -1655,7 +1755,12 @@ function SIStack({ series, days, hours, height, yLabel }) {
   const yticks = [0, 1, 2, 3, 4].map(k => mn + (k / 4) * (mx - mn));
   // Hairline gap between columns, but never so wide that a dense window
   // dissolves into whitespace.
-  const bw = Math.max(0.6, sx(step) - sx(0));
+  //
+  // `minBarPx` is for the frequency charts. At the three-year preset a day is
+  // eight tenths of a pixel wide, so a lone correction that DID happen would
+  // be drawn to scale as very nearly nothing. (At a year it is 2.3px, and the
+  // floor barely bites — which is the point: it only acts where it is needed.)
+  const bw = Math.max(minBarPx || 0.6, sx(step) - sx(0));
   const gap = bw > 3 ? 0.75 : 0;
 
   return (
@@ -1681,6 +1786,228 @@ function SIStack({ series, days, hours, height, yLabel }) {
       </svg>
     </div>
   );
+}
+
+// Scatter over the window: one dot per published interval, nothing drawn
+// between them.
+//
+// A correction frequency is a count taken over the DELIVERY unit -- the hour a
+// day-ahead price belongs to, the 15-minute interval a real-time one does --
+// and between two of those nothing happened. A step line would draw a value
+// holding flat across the weeks in which nothing was corrected, and a bar would
+// be a third of a pixel at the three-year preset. A dot is the one mark that
+// claims only what the data says: there was a correction here, and it was this
+// big a one.
+function SIDots({ series, days, hours, height, yLabel, xticks }) {
+  const [ref, cw] = siUseWidth();
+  const H = height || SI_H;
+  const W = cw > 0 ? cw : 920;
+  const labW = yLabel ? 14 : 0;
+  const padL = labW + Math.max(34, Math.min(52, W * 0.16));
+  const x0 = padL, x1 = W - 12, y0 = 12, y1 = H - 26;
+  const xMax = hours || 24;
+  const sx = v => x0 + (v / xMax) * (x1 - x0);
+
+  const pts = [];
+  (series || []).forEach((sr, si) => (sr.x || []).forEach((x, i) => {
+    const y = (sr.y || [])[i];
+    if (y == null || isNaN(y)) return;
+    pts.push({ x: x, y: y, c: sr.color || SI_SERIES[si % SI_SERIES.length] });
+  }));
+  if (!pts.length) {
+    return <div ref={ref} className="si-plot">
+      <div className="si-empty" style={{ height: H - 40 }}>No data in this window.</div>
+    </div>;
+  }
+  const ys = pts.map(p => p.y);
+  // A count is read against zero. An axis that began at the smallest count
+  // would put three corrections and a hundred and eighty on the same footing.
+  let mn = Math.min(0, Math.min.apply(null, ys));
+  let mx = Math.max.apply(null, ys);
+  if (mn === mx) mx = mn + 1;
+  mx += (mx - mn) * 0.08;
+  const sy = v => y1 - ((v - mn) / (mx - mn)) * (y1 - y0);
+  const yticks = [0, 1, 2, 3, 4].map(k => mn + (k / 4) * (mx - mn));
+  // A count has no fractions, so neither does its axis: siTickFmt reads the
+  // span and would give a 43-correction range one decimal place, printing the
+  // bottom tick as "0.0" — a tenth of a correction, which does not exist.
+  const whole = ys.every(y => y === Math.round(y));
+  const tfmt = whole && (mx - mn) >= 4 ? (v => String(Math.round(v)))
+                                       : siTickFmt(mn, mx);
+  // One event is one day of corrected hours, which on a year-long axis is a
+  // couple of pixels of x: the dots in it overlap however small they are, so
+  // they are drawn semi-transparent and a cluster reads as a darker column.
+  const r = pts.length > 400 ? 1.8 : pts.length > 120 ? 2.4 : 3.2;
+
+  return (
+    <div ref={ref} className="si-plot">
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="si-svg">
+        {yLabel && (
+          <text className="si-ylab" x={labW / 2} y={(y0 + y1) / 2}
+                textAnchor="middle" dominantBaseline="middle"
+                transform={`rotate(-90 ${labW / 2} ${(y0 + y1) / 2})`}>{yLabel}</text>
+        )}
+        <SIFrame W={W} H={H} days={days} padL={padL} sy={sy} yticks={yticks}
+                 fmt={tfmt} xticks={xticks}>
+          {pts.map((p, i) => (
+            <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={r}
+                    fill={p.c} fillOpacity="0.55" stroke={p.c} strokeWidth="0.7" />
+          ))}
+        </SIFrame>
+      </svg>
+    </div>
+  );
+}
+
+// What one dot is. Said on the card because "frequency" has two readings on
+// this data that differ by an order of magnitude -- one event is 13,344 rows
+// and 1,115 corrections -- and the chart only draws one of them.
+function siDotsNote(d) {
+  const u = (d || {}).unit;
+  if (!u) return "";
+  const pts = (d.series || []).reduce((a, sr) => a + (sr.x || []).length, 0);
+  if (!pts) return "";
+  const ys = [];
+  (d.series || []).forEach(sr => (sr.y || []).forEach(y => { if (y != null) ys.push(y); }));
+  return "One dot per " + u + " that carried a correction, and its height is how "
+       + "many different corrections that " + u + " held — each counted once, "
+       + "however many settlement points it was published for. "
+       + siFmt(pts) + " " + u + (pts === 1 ? "" : "s") + " in this window"
+       + (ys.length ? ", holding " + Math.min.apply(null, ys) + " to "
+                      + Math.max.apply(null, ys) + " corrections each" : "") + ".";
+}
+
+// Box plot over the same x axis as SIXY and SIStack: one box per interval,
+// showing where that interval's values actually SAT rather than one statistic
+// of them. With several values picked from a class column the boxes sit side
+// by side inside the interval, one per value.
+//
+// A box is a GLYPH, not an interval. Its width carries no information, so it
+// takes a readable minimum and is centred on its interval rather than being
+// drawn to scale: at the three-year preset an interval is 0.8px wide, and five
+// quartiles cannot be read off that.
+//
+// The quartiles and the Tukey whiskers are computed server-side (chart_builder
+// .php, form=box); this only draws them. Whiskers reach the furthest value
+// within 1.5 box-heights and everything past them is a dot, because ERCOT's
+// corrections are mostly a cent and occasionally ten dollars -- a min-to-max
+// whisker would flatten every box onto its own median line.
+function SIBox({ boxes, days, hours, step, height, yLabel, names, colors, xticks }) {
+  const [ref, cw] = siUseWidth();
+  const H = height || SI_H;
+  const W = cw > 0 ? cw : 920;
+  const labW = yLabel ? 14 : 0;
+  const padL = labW + Math.max(34, Math.min(52, W * 0.16));
+  const x0 = padL, x1 = W - 12, y0 = 12, y1 = H - 26;
+  const xMax = hours || 24;
+  const sx = v => x0 + (v / xMax) * (x1 - x0);
+
+  const bs = (boxes || []).filter(b => b && b.n > 0);
+  const vals = [];
+  bs.forEach(b => {
+    [b.lo, b.hi, b.q1, b.q3, b.med].forEach(v => vals.push(v));
+    (b.out || []).forEach(v => vals.push(v));
+  });
+  const ok = vals.filter(v => v != null && !isNaN(v));
+
+  const keys = (names && names.length) ? names : [""];
+  const slot = (sx(step || 24) - sx(0)) / keys.length;
+  // Wide enough to read as a box, narrow enough that two in one interval stay
+  // two. Below about five pixels a box reads as a line, which is the honest
+  // picture of a window longer than the detail asked of it.
+  const bw = Math.max(5, Math.min(26, slot * 0.72));
+
+  let sy = () => y1, yticks = [], fmt = siNum;
+  if (ok.length) {
+    let mn = Math.min(...ok), mx = Math.max(...ok);
+    if (mn === mx) { mn -= 1; mx += 1; }
+    const pd = (mx - mn) * 0.08; mn -= pd; mx += pd;
+    sy = v => y1 - ((v - mn) / (mx - mn)) * (y1 - y0);
+    yticks = [0, 1, 2, 3, 4].map(k => mn + (k / 4) * (mx - mn));
+    fmt = siTickFmt(mn, mx);
+  }
+
+  return (
+    <div ref={ref} className="si-plot">
+      {!ok.length
+        ? <div className="si-empty" style={{ height: H - 40 }}>No data in this window.</div>
+        : <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="si-svg">
+            {yLabel && (
+              <text className="si-ylab" x={labW / 2} y={(y0 + y1) / 2}
+                    textAnchor="middle" dominantBaseline="middle"
+                    transform={`rotate(-90 ${labW / 2} ${(y0 + y1) / 2})`}>{yLabel}</text>
+            )}
+            <SIFrame W={W} H={H} days={days} padL={padL} sy={sy} yticks={yticks} fmt={fmt}
+                     xticks={xticks}>
+              {/* A correction axis straddles zero -- half the corrections are
+                  downward -- and which side of it a box sits on is the point. */}
+              {yticks.length > 0 && yticks[0] < 0 && yticks[yticks.length - 1] > 0 &&
+                <line x1={x0} x2={x1} y1={sy(0)} y2={sy(0)} className="si-zero" />}
+              {bs.map((b, bi) => {
+                const ki = Math.max(0, keys.indexOf(b.k || ""));
+                const c = (colors || [])[ki] || SI_SERIES[0];
+                // A week and a month are not a fixed number of hours, and the
+                // first and last bucket of a window are usually cut short by
+                // it, so the endpoint sends the centre it wants (`xc`).
+                // Without one the glyph is centred on its own interval, as
+                // every chart before these two did.
+                const cx = (b.xc != null ? sx(b.xc) - (slot * keys.length) / 2 : sx(b.x))
+                         + slot * (ki + 0.5);
+                const L = cx - bw / 2, cap = bw * 0.5;
+                const top = sy(b.q3), bot = sy(b.q1);
+                return (
+                  <g key={bi}>
+                    <line x1={cx} x2={cx} y1={sy(b.hi)} y2={sy(b.lo)}
+                          stroke={c} strokeWidth="1" opacity="0.7" />
+                    <line x1={cx - cap / 2} x2={cx + cap / 2} y1={sy(b.hi)} y2={sy(b.hi)}
+                          stroke={c} strokeWidth="1" opacity="0.7" />
+                    <line x1={cx - cap / 2} x2={cx + cap / 2} y1={sy(b.lo)} y2={sy(b.lo)}
+                          stroke={c} strokeWidth="1" opacity="0.7" />
+                    <rect x={L} y={top} width={bw} height={Math.max(1, bot - top)}
+                          fill={c} fillOpacity="0.26" stroke={c} strokeWidth="1" />
+                    <line x1={L} x2={L + bw} y1={sy(b.med)} y2={sy(b.med)}
+                          stroke={c} strokeWidth="1.8" />
+                    {(b.out || []).map((v, oi) => (
+                      <circle key={oi} cx={cx} cy={sy(v)} r={Math.min(1.6, bw / 3)}
+                              fill={c} opacity="0.4" />
+                    ))}
+                  </g>
+                );
+              })}
+            </SIFrame>
+          </svg>}
+    </div>
+  );
+}
+
+// How to read the box plot above, and what it covers. Spelled out on the card
+// because quartiles and Tukey whiskers are a convention rather than a
+// self-evident drawing: without it a reader cannot tell whether the heavy line
+// is a median or a mean, and those differ by a lot on this data.
+function siBoxNote(d) {
+  const bs = ((d || {}).boxes || []).filter(b => b && b.n > 0);
+  if (!bs.length) return "";
+  const n = bs.reduce((a, b) => a + b.n, 0);
+  const out = bs.reduce((a, b) => a + (b.out_total || 0), 0);
+  const drawn = Math.max(...bs.map(b => (b.out || []).length));
+  const thinned = bs.some(b => (b.out || []).length < (b.out_total || 0));
+  const lo = Math.min(...bs.map(b => b.min));
+  const hi = Math.max(...bs.map(b => b.max));
+  // On a correction report the values boxed are the DISTINCT corrections, one
+  // per delivery unit -- not the rows, of which there is one per settlement
+  // point. The two give different medians, so the note has to say which.
+  const dist = !!(d || {}).distinct;
+  const noun = dist ? "distinct correction" : "value";
+  return "The box spans the middle half of the " + noun + "s (25th to 75th percentile), "
+       + "the heavy line is the median, and each whisker reaches the furthest value "
+       + "within 1.5 box-heights; the dots beyond are the rest. "
+       + (dist ? "Each correction counts once per " + ((d || {}).unit || "interval")
+                 + ", however many settlement points it was published for. " : "")
+       + siFmt(n) + " " + noun + (n === 1 ? "" : "s") + " in "
+       + bs.length + " box" + (bs.length === 1 ? "" : "es") + ", spanning "
+       + siNum(lo) + " to " + siNum(hi)
+       + (out ? ", " + siFmt(out) + " outside the whiskers" : "")
+       + (thinned ? " (thinned to " + drawn + " dots a box)" : "") + ".";
 }
 
 // Single-series horizontal bars (a congestion top-N list).
@@ -1758,6 +2085,70 @@ function siSplitCol(f, tbl) {
   return best || ((tbl.classes || [])[0] || {}).col || null;
 }
 
+// A measure is either a column of the table or one of the endpoint's derived
+// measures — a count of rows, or the size of a correction. `kind` is what both
+// ends switch on; see derived_measures() in chart_builder.php.
+function siMeasureKind(tbl, col) {
+  if (!col) return "value";
+  const d = (((tbl || {}).derived) || []).find(x => x.col === col);
+  return d ? d.kind : "value";
+}
+
+const SI_FORM_LABEL = {
+  dots:  "Scatter dots over time",
+  tbars: "Bars over time",
+  lines: "Step lines over time",
+  stack: "Stacked bars over time",
+  box:   "Box plot over time",
+  bars:  "Ranked bars (top 20)",
+};
+const SI_FORM_ORDER = ["dots", "tbars", "lines", "stack", "box", "bars"];
+
+// A price-correction table, as the endpoint itself decides it (the
+// *original/*corrected suffix rule in chart_builder.php). Its popup is the
+// narrow one: two measures, two drawings, and no filters — read the comment on
+// `corrections` in profile() for why the rule lives there and not here.
+function siRestricted(tbl) {
+  return !!((tbl || {}).corrections);
+}
+
+// Where each kind of measure starts. Frequency and magnitude are different
+// questions with different natural drawings — a count over time is dots (or
+// bars, where the table has no scatter form), a spread of values is a box — so
+// choosing one moves the chart with it.
+function siKindForm(tbl, kind) {
+  const have = ((tbl || {}).forms) || [];
+  const want = kind === "count" ? ["dots", "tbars", "lines"]
+             : kind === "delta" ? ["box"]
+             : ["lines", "dots", "bars"];
+  for (let i = 0; i < want.length; i++) {
+    if (have.indexOf(want[i]) >= 0) return want[i];
+  }
+  return have[0] || "lines";
+}
+
+// Which drawings are OFFERED for what is being charted. A count is one number
+// per interval, so there is no distribution to box. A table with no date
+// column has no time axis at all and only ranked bars are left.
+//
+// A correction table always lists both of its drawings and disables the one
+// that does not answer the chosen measure (see siFormOk): the pair is the point
+// — frequency against magnitude — and a selector whose second entry appears and
+// vanishes as the measure changes hides half of what the topic offers.
+function siForms(tbl, kind) {
+  const have = ((tbl || {}).forms) || [];
+  if (siRestricted(tbl)) return SI_FORM_ORDER.filter(id => have.indexOf(id) >= 0);
+  return SI_FORM_ORDER.filter(
+    id => have.indexOf(id) >= 0 && !(id === "box" && kind === "count"));
+}
+
+// Whether a listed drawing can actually be picked. Only ever false on a
+// correction table, where the measure decides the drawing outright.
+function siFormOk(tbl, kind, id) {
+  if (!siRestricted(tbl)) return true;
+  return id === siKindForm(tbl, kind);
+}
+
 // What the Aggregate selector actually does, in the words of the current form:
 // at a coarser granularity it is the statistic per bucket; at the published
 // cadence it only matters where several rows share one interval.
@@ -1783,11 +2174,20 @@ function siSpecLine(d) {
   const r = d.form === "bars" ? win : (siCovered(d.series, d.days) || win);
   const bits = [r.from === r.to ? r.from : r.from + " → " + r.to,
                 r.days === 1 ? "1 day" : r.days + " days"];
+  // A count and a box take no aggregate, and the endpoint says so by sending
+  // `agg: null` — claiming a mean here would describe a statistic that never
+  // entered the chart.
   const word = SI_AGG_WORD[d.agg] || d.agg;
+  const per = { hour: "hourly", day: "daily",
+                week: "weekly", month: "monthly" }[d.bucket] || "daily";
   if (d.bucket && d.bucket !== "raw") {
-    bits.push((d.bucket === "hour" ? "hourly " : "daily ") + word);
+    bits.push(d.agg ? per + " " + word : per);
   } else if (d.agg && d.agg !== "avg") bits.push(word);
-  if ((d.measures || []).length > 1) bits.push(d.measures.join(" + "));
+  // A derived measure is not named by the topic's title, and for a correction
+  // report "frequency" against "magnitude" is the whole question.
+  if (d.measure_label && String(d.measure || "").slice(0, 2) === "__") {
+    bits.push(d.measure_label);
+  } else if ((d.measures || []).length > 1) bits.push(d.measures.join(" + "));
   if (d.split) bits.push("by " + d.split);
   return bits.join(" · ");
 }
@@ -1836,6 +2236,51 @@ function SIGenCard({ spec, onReopen, onRemove }) {
                   rows={(d.bars || []).map(b => ({ label: b.label, value: b.value }))} />
         </div>
       )}
+
+      {state === "ready" && d.form === "dots" && (() => {
+        const series = (d.series || []).map((sr, i) => ({
+          ...sr, color: SI_SERIES[i % SI_SERIES.length],
+        }));
+        const note = siDotsNote(d);
+        return (
+          <React.Fragment>
+            {series.length > 1 && <SILegend items={series.map(sr => ({ name: sr.name, color: sr.color }))} />}
+            <SIDots days={d.days} hours={d.hours} yLabel={d.y_label} series={series}
+                    xticks={siXMarks(d.days, d.xunit)} />
+            {note && <div className="si-note">{note}</div>}
+          </React.Fragment>
+        );
+      })()}
+
+      {state === "ready" && d.form === "tbars" && (() => {
+        const series = (d.series || []).map((s, i) => ({
+          ...s, color: SI_SERIES[i % SI_SERIES.length],
+        }));
+        return (
+          <React.Fragment>
+            {series.length > 1 && <SILegend items={series.map(s => ({ name: s.name, color: s.color }))} />}
+            {/* Same primitive as `stack`: a stack of one series IS a bar chart.
+                The floor under the bar width is what keeps a lone event
+                visible on a multi-year axis. */}
+            <SIStack days={d.days} hours={d.hours} yLabel={d.y_label}
+                     series={series} minBarPx={2.5} />
+          </React.Fragment>
+        );
+      })()}
+
+      {state === "ready" && d.form === "box" && (() => {
+        const names = (d.names || []).length ? d.names : [""];
+        const colors = names.map((n, i) => SI_SERIES[i % SI_SERIES.length]);
+        return (
+          <React.Fragment>
+            {names.length > 1 && <SILegend items={names.map((n, i) => ({ name: n, color: colors[i] }))} />}
+            <SIBox boxes={d.boxes} days={d.days} hours={d.hours} step={d.step}
+                   yLabel={d.y_label} names={names} colors={colors}
+                   xticks={siXMarks(d.days, d.xunit)} />
+            <div className="si-note">{siBoxNote(d)}</div>
+          </React.Fragment>
+        );
+      })()}
 
       {state === "ready" && d.form === "stack" && (() => {
         const series = (d.series || []).map((s, i) => ({
@@ -1994,12 +2439,19 @@ function SIChartModal({ topic, initial, onClose, onSubmit }) {
         if (!initial) {
           const t = (j.tables || [])[0] || {};
           const dm = (j.defaults || {}).measure;
+          // The endpoint's defaults are not just a window any more: a
+          // correction report opens on its frequency, as bars, bucketed by
+          // day. Reading only `measure` from them left the chart it recommends
+          // half-applied.
+          const df = j.defaults || {};
           setF({
             table: t.table,
             measures: [dm || ((t.measures || []).length ? t.measures[0].col : "")].filter(Boolean),
-            agg: "avg", bucket: "raw",
-            form: t.date_col ? "lines" : "bars",
-            preset: 7, from: "", to: (t.range || {}).max || "", pick: {}, free: {},
+            agg: df.agg || "avg",
+            bucket: df.bucket || "raw",
+            form: df.form || (t.date_col ? "lines" : "bars"),
+            preset: df.days || siDefaultPreset(t),
+            from: "", to: (t.range || {}).max || "", pick: {}, free: {},
           });
         }
         setState("ready");
@@ -2010,6 +2462,30 @@ function SIChartModal({ topic, initial, onClose, onSubmit }) {
 
   const tbl = opt && f ? (opt.tables || []).find(t => t.table === f.table) || (opt.tables || [])[0] : null;
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+  const kind = (tbl && f) ? siMeasureKind(tbl, (f.measures || [])[0]) : "value";
+  // The derived entry behind the chosen measure, where there is one: it carries
+  // the delivery unit the frequency is counted over, which the hints name.
+  const dm = (tbl && f)
+    ? (((tbl.derived) || []).find(x => x.col === (f.measures || [])[0]) || {}) : {};
+  const narrow = siRestricted(tbl);
+
+  // Choosing frequency or magnitude is choosing a question, and each has a
+  // drawing that answers it: a count over time is bars, a spread of values is
+  // a box. So the chart follows the measure WHEN THE KIND CHANGES, and holds
+  // still when it does not -- switching between two price columns should not
+  // throw away the form that was picked for them.
+  const pickMeasure = (col) => setF(p => {
+    const was = siMeasureKind(tbl, (p.measures || [])[0]);
+    const now = siMeasureKind(tbl, col);
+    const next = { ...p, measures: col ? [col] : [] };
+    if (now !== was) next.form = siKindForm(tbl, now);
+    // Whatever the kind, the form has to be one this measure can be drawn as —
+    // and on a correction table that is exactly one of them.
+    if (siForms(tbl, now).indexOf(next.form) < 0 || !siFormOk(tbl, now, next.form)) {
+      next.form = siKindForm(tbl, now);
+    }
+    return next;
+  });
 
   const submit = () => {
     const pick = { ...(f.pick || {}) };
@@ -2063,7 +2539,17 @@ function SIChartModal({ topic, initial, onClose, onSubmit }) {
                 <div className="si-fld">
                   <label className="si-lbl">Source table</label>
                   <select className="si-sel" value={f.table}
-                          onChange={e => setF(p => ({ ...p, table: e.target.value, measures: [], pick: {}, free: {} }))}>
+                          onChange={e => {
+                            const nt = (opt.tables || []).find(x => x.table === e.target.value);
+                            setF(p => ({ ...p, table: e.target.value, measures: [], pick: {}, free: {},
+                                         // The two tables need not share a ceiling, or a set of
+                                         // forms; keeping either would select a chip -- or a chart
+                                         // -- that this table does not offer, and a <select> whose
+                                         // value matches no <option> renders blank.
+                                         preset: siDefaultPreset(nt),
+                                         form: siForms(nt, "value").indexOf(p.form) >= 0
+                                               ? p.form : (siForms(nt, "value")[0] || p.form) }));
+                          }}>
                     {opt.tables.map(t => <option key={t.table} value={t.table}>{t.table}</option>)}
                   </select>
                 </div>
@@ -2072,7 +2558,7 @@ function SIChartModal({ topic, initial, onClose, onSubmit }) {
               <div className="si-fld">
                 <label className="si-lbl">Time period</label>
                 <div className="si-chips">
-                  {[["Last 24 h", 1], ["7 days", 7], ["30 days", 30], ["Custom", "custom"]].map(([lb, v]) => (
+                  {siPresets(tbl).map(([lb, v]) => (
                     <button key={lb} className={"si-chip " + (f.preset === v ? "is-on" : "")}
                             onClick={() => set("preset", v)}>{lb}</button>
                   ))}
@@ -2105,7 +2591,13 @@ function SIChartModal({ topic, initial, onClose, onSubmit }) {
                 </div>
               </div>
 
-              {(tbl.buckets || []).length > 1 && f.form !== "bars" && (
+              {/* No Granularity on a correction topic. The frequency is counted
+                  over the delivery unit the report publishes and the magnitude
+                  is boxed per axis mark, so there is no bucket left to choose —
+                  a control offering one could only contradict the chart. The
+                  span picks the axis unit: weeks up to half a year, months
+                  beyond. */}
+              {(tbl.buckets || []).length > 1 && f.form !== "bars" && !narrow && (
                 <div className="si-fld">
                   <label className="si-lbl">Granularity</label>
                   <select className="si-sel" value={f.bucket} onChange={e => set("bucket", e.target.value)}>
@@ -2121,7 +2613,14 @@ function SIChartModal({ topic, initial, onClose, onSubmit }) {
               {/* No "break series by" selector: choosing several values of a
                   class column is already the request for several lines, and the
                   endpoint infers the split from the picks. */}
-              {(tbl.classes || []).map(c => (
+              {/* A correction topic shows none of them. Both of its measures
+                  count or box the DISTINCT corrections inside a delivery unit,
+                  and a settlement point is not what tells one correction from
+                  another — filtering to one would answer a different question
+                  under the same axis label. `pricecorrectiontime` is the
+                  posting clock, while the x axis is the operating day the
+                  corrected prices are about. */}
+              {(narrow ? [] : (tbl.classes || [])).map(c => (
                 <div className="si-fld" key={c.col}>
                   <label className="si-lbl">
                     {c.col}{c.truncated ? "" : " (" + c.distinct + ")"}
@@ -2157,45 +2656,123 @@ function SIChartModal({ topic, initial, onClose, onSubmit }) {
                   {/* One measure per chart. The series come from the values
                       picked above, so a chart answers one question about one
                       quantity; `measures` stays a list because that is what the
-                      endpoint takes (and still accepts several, by URL). */}
+                      endpoint takes (and still accepts several, by URL).
+                      The derived group holds the measures that are in no
+                      column: how OFTEN the report published rows, and how BIG
+                      the correction in them was. */}
                   <select className="si-sel"
                           value={(f.measures || [])[0] || ""}
-                          onChange={e => set("measures", e.target.value ? [e.target.value] : [])}>
-                    {(tbl.measures || []).map(m => <option key={m.col} value={m.col}>{m.col}</option>)}
+                          onChange={e => pickMeasure(e.target.value)}>
+                    {narrow
+                      /* Frequency or magnitude, and nothing else. Every column
+                         on a correction table is a step towards one of the two:
+                         the two prices mean something only as a difference, and
+                         a count of rows counts settlement points. Offering them
+                         gave the reader a chart of the arithmetic rather than of
+                         the correction. With two entries left there is nothing
+                         for an optgroup to separate, so the labels go too. */
+                      ? (tbl.derived || []).map(d => (
+                          <option key={d.col} value={d.col}>{d.label}</option>
+                        ))
+                      : (
+                        <React.Fragment>
+                          {(tbl.derived || []).length > 0 && (
+                            <optgroup label="Frequency and magnitude">
+                              {tbl.derived.map(d => (
+                                <option key={d.col} value={d.col}>{d.label}</option>
+                              ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="Columns">
+                            {(tbl.measures || []).map(m => <option key={m.col} value={m.col}>{m.col}</option>)}
+                          </optgroup>
+                        </React.Fragment>
+                      )}
                   </select>
                   <div className="si-hint">
-                    {f.form === "bars"
-                      ? "Each bar ranks this column."
-                      : "The quantity on the y axis. One per chart — several values of a class column above are what give you several lines."}
+                    {kind === "count" && dm.unit
+                      ? "How many DIFFERENT corrections each " + dm.unit + " carried —"
+                        + " one correction counts once however many settlement points it was"
+                        + " published for, which is why this reads in the hundreds where the raw"
+                        + " row count reads in the thousands. The time axis is the operating day"
+                        + " the corrected prices are ABOUT, not the day the correction was"
+                        + " published: one issued on the 18th for the 16th sits on the 16th."
+                      : kind === "count"
+                      ? "How many rows the report published in each interval. The time axis"
+                        + " is the operating day the rows are ABOUT, not the day they were"
+                        + " published — a correction issued on the 18th for the 16th sits on the 16th."
+                      : kind === "delta"
+                        ? "The size of each correction, corrected minus original, counted once"
+                          + " per " + (dm.unit || "interval") + " rather than once per settlement"
+                          + " point. Drawn as a box plot: a correction is mostly a cent and"
+                          + " occasionally ten dollars, so the spread is the finding and the"
+                          + " mean of it is not."
+                        : f.form === "bars"
+                          ? "Each bar ranks this column."
+                          : "The quantity on the y axis. One per chart — several values of a class column above are what give you several lines."}
                   </div>
                 </div>
-                <div className="si-fld">
-                  <label className="si-lbl">Aggregate</label>
-                  <select className="si-sel" value={f.agg} onChange={e => set("agg", e.target.value)}>
-                    <option value="avg">Average</option>
-                    <option value="sum">Sum</option>
-                    <option value="max">Maximum</option>
-                    <option value="min">Minimum</option>
-                  </select>
-                  <div className="si-hint">{siAggLine(f, tbl)}</div>
-                </div>
+                {/* Nothing is aggregated for a count (one number per interval
+                    already) or for a box (the box IS the distribution), so the
+                    selector would sit there looking like it did something. */}
+                {kind !== "count" && f.form !== "box" && (
+                  <div className="si-fld">
+                    <label className="si-lbl">Aggregate</label>
+                    <select className="si-sel" value={f.agg} onChange={e => set("agg", e.target.value)}>
+                      <option value="avg">Average</option>
+                      <option value="sum">Sum</option>
+                      <option value="max">Maximum</option>
+                      <option value="min">Minimum</option>
+                    </select>
+                    <div className="si-hint">{siAggLine(f, tbl)}</div>
+                  </div>
+                )}
               </div>
 
               <div className="si-fld">
                 <label className="si-lbl">Chart</label>
+                {/* Ranked bars survive only where there is no date column to
+                    plot a time axis against — about five of the ~110 sources.
+                    Box plots drop out for a count, which has no spread.
+
+                    On a correction topic both entries are always listed and the
+                    one that does not answer the chosen measure is disabled, so
+                    the two drawings read as the pair they are rather than one
+                    of them vanishing whenever the measure changes. */}
                 <select className="si-sel" value={f.form} onChange={e => set("form", e.target.value)}>
-                  {(tbl.forms || []).indexOf("lines") >= 0 && <option value="lines">Step lines over time</option>}
-                  {(tbl.forms || []).indexOf("stack") >= 0 && <option value="stack">Stacked bars over time</option>}
-                  {/* Ranked bars survive only where there is no date column to
-                      plot a time axis against — about five of the ~110 sources. */}
-                  {(tbl.forms || []).indexOf("lines") < 0 && <option value="bars">Ranked bars (top 20)</option>}
+                  {siForms(tbl, kind).map(id => (
+                    <option key={id} value={id} disabled={!siFormOk(tbl, kind, id)}>
+                      {SI_FORM_LABEL[id]}
+                    </option>
+                  ))}
                 </select>
                 <div className="si-hint">
-                  {f.form === "lines"
+                  {narrow && (
+                    <React.Fragment>
+                      The measure decides the drawing: a frequency is one number per{" "}
+                      {dm.unit || "interval"} and gets a dot, a magnitude is a spread and gets a
+                      box. Switch the measure above to switch the chart.{" "}
+                    </React.Fragment>
+                  )}
+                  {f.form === "dots"
+                    ? "One dot per " + (dm.unit || "published interval")
+                      + " that carried a correction, at its height on the count. Nothing is drawn"
+                      + " between two of them, because nothing happened between them."
+                    : f.form === "lines"
                     ? "Each value holds flat across its interval, as the market does; gaps break the line."
-                    : f.form === "stack"
-                      ? "One bar per interval, divided between the values picked above — read it as a composition, so only stack parts of one whole. Negatives stack below the zero line. Coarser granularity gives wider, more readable bars."
-                      : "One bar per " + (siSplitCol(f, tbl) || "class") + ", ranked by the aggregate."}
+                    : f.form === "tbars"
+                      ? "One bar per interval, rising from zero. The plain reading of a count: how much there was, when."
+                      : f.form === "box"
+                        ? (narrow
+                            ? "One box per " + (f.preset === 92 || f.preset === 183 ? "week" : "month")
+                              + ", matching the marks on the axis: the middle half of that period's"
+                              + " corrections, their median, and the outliers beyond the whiskers."
+                              + " It has to read every correction in the window, so the span is"
+                              + " limited by size rather than by cadence."
+                            : "One box per interval: the middle half of that interval's values, its median, and the outliers beyond the whiskers. Reads a distribution, which no single line can — but it has to read every row, so the window is limited by size rather than by cadence.")
+                        : f.form === "stack"
+                          ? "One bar per interval, divided between the values picked above — read it as a composition, so only stack parts of one whole. Negatives stack below the zero line. Coarser granularity gives wider, more readable bars."
+                          : "One bar per " + (siSplitCol(f, tbl) || "class") + ", ranked by the aggregate."}
                 </div>
               </div>
             </React.Fragment>

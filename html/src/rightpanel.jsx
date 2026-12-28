@@ -767,13 +767,22 @@ function MeetingDocProfileCard({ doc }) {
 // "Design Documents/Chart Topics.md" — one editorial source, measured weekly.
 // Two hand-kept copies of ~70 topics would diverge inside a week.
 //
-// A topic's status is a measurement, not a label: STALE means nothing arrived
-// in the window. Those stay listed and disabled rather than filtered out — a
-// topic greying over is how a broken ingest path gets noticed, and hiding it is
-// how it stays broken.
+// A topic's status is a measurement, not a label. Those that cannot be charted
+// stay listed and disabled rather than filtered out — a topic greying over is
+// how a broken ingest path gets noticed, and hiding it is how it stays broken.
+//
+// STALE and QUIET are both empty windows and mean opposite things, so only one
+// of them disables the topic:
+//   STALE — a report on a schedule that has stopped arriving. Broken; disabled.
+//   QUIET — an event-driven report (a price correction posts a handful of times
+//           a year) that holds history but had no event in the window. Working
+//           as intended, and its table is perfectly chartable, so it stays
+//           clickable. Lumping it in with STALE greyed out good data and buried
+//           the real breakages among the merely dormant.
 const CHART_TOPICS_URL = "/Power.Talks/html/api/chart_topics.json";
 
 const CT_DOT = { ready: "var(--ok)", partial: "var(--warn)",
+                 quiet: "var(--ink-2)",          // live, just idle
                  stale: "var(--muted)", missing: "var(--muted)" };
 
 function ChartTopicsCard({ onPick }) {
@@ -874,11 +883,14 @@ function ChartTopicsCard({ onPick }) {
             </button>
             {isOpen && c.topics.map(t => {
               const dead = t.status === "stale" || t.status === "missing";
+              const quiet = t.status === "quiet";
               const pct = t.fill == null ? null : Math.round(t.fill * 100);
               return (
                 <button key={t.id} className="pt-ct-topic" disabled={dead}
                         title={dead
-                          ? "No rows in the last " + cat.window_days + " days — this report is dormant or its ingest is broken"
+                          ? "Nothing arrived in the last " + cat.window_days + " days and this report publishes on a schedule — its ingest has stopped"
+                          : quiet
+                          ? "Posted only when ERCOT issues the event, and none fell in the last " + cat.window_days + " days. The table still holds history — chartable"
                           : "Open chart options"}
                         onClick={() => { if (!dead && onPick) onPick(t); }}>
                   <div className="pt-ct-t">{t.title}</div>
@@ -887,6 +899,7 @@ function ChartTopicsCard({ onPick }) {
                     {(t.sources || []).map(x => x.stem).join(", ")}
                     {t.status === "partial" && pct != null ? " · thin, " + pct + "% of intervals" : ""}
                     {dead ? " · no recent rows" : ""}
+                    {quiet ? " · no event since " + (t.last || "—") : ""}
                   </div>
                   {t.note && <div className="pt-ct-note">{t.note}</div>}
                 </button>
