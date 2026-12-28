@@ -38,3 +38,11 @@ html/api/cache/
 # on every change. It is the previous revision of a tracked file, so git history
 # already holds it -- tracking it only doubled the nightly diff noise.
 html/Power.Talks home page.html.bak
+
+# One-off recovery / migration scripts — local operational tools, not part of
+# the pipeline. Listed by name rather than a migrate_*/recover_* pattern so
+# they cannot shadow a tracked file (Database Codes/migrate_to_local.py is
+# tracked and must stay that way).
+Database Codes/migrate_to_internal_sata.ps1
+Database Codes/recover_np6_787_cd.ps1
+Database Codes/recover_np6_787_cd.py
