@@ -19,10 +19,10 @@
 # reports in that window have never been loaded at all, while August has not
 # started in earnest.
 set -u
-cd "E:/wamp64/www/Power.Talks/Database Codes/ercot_api" || exit 1
+cd "D:/wamp64/www/Power.Talks/Database Codes/ercot_api" || exit 1
 BF="backfill_all_reports.py"
 D="--deadline 00:30"
-LOGDIR="E:/wamp64/www/Power.Talks/Database Codes/logs"
+LOGDIR="D:/wamp64/www/Power.Talks/Database Codes/logs"
 mkdir -p "$LOGDIR"
 
 # --- wait out any backfill already holding the lock -------------------------

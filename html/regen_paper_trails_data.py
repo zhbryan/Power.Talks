@@ -19,7 +19,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-DB = Path(r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES")
+DB = Path(r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES")
 DATA_JSX = Path(__file__).parent / "src" / "data.jsx"
 RUN_LOG = Path(__file__).parent / "paper_trails_run_log.txt"
 CATEGORIES = ["NPRR", "COPMGRR", "PGRR", "SCR", "NOGRR", "RMGRR"]

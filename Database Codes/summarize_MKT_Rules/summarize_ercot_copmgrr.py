@@ -25,7 +25,7 @@ import anthropic
 CATEGORY = "COPMGRR"
 
 # ─── SETTINGS ────────────────────────────────────────────────────────────────
-BASE_DIR      = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\COPMGRR"
+BASE_DIR      = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\COPMGRR"
 AI_MODEL      = "claude-opus-5-5"
 AI_MAX_TOKENS = 600
 

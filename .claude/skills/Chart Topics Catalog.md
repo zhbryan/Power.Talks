@@ -31,7 +31,7 @@ panel reads".
 ## The weekly refresh
 
 ```
-cd "E:\wamp64\www\Power.Talks\Database Codes"
+cd "D:\wamp64\www\Power.Talks\Database Codes"
 py -3 gen_chart_topics.py
 ```
 

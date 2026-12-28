@@ -57,7 +57,7 @@ The user must supply their own credentials — never hard-code or commit them.
 ## How to run
 
 ```bash
-cd "E:\wamp64\www\Power.Talks"
+cd "D:\wamp64\www\Power.Talks"
 py -3 "Database Codes/ercot_api/list_emil_products.py"           # prints table + saves files
 py -3 "Database Codes/ercot_api/list_emil_products.py" --quiet   # save only, no per-row output
 ```

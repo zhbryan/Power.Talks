@@ -24,7 +24,7 @@ import anthropic
 CATEGORY = "SCR"
 
 # ─── SETTINGS ────────────────────────────────────────────────────────────────
-BASE_DIR      = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\SCR"
+BASE_DIR      = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\SCR"
 AI_MODEL      = "claude-opus-5-5"
 AI_MAX_TOKENS = 600
 

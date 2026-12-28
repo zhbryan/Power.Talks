@@ -13,7 +13,7 @@ import os
 import re
 from datetime import datetime
 
-BASE = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
+BASE = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
 DOC_EXTS = {".pdf", ".doc", ".docx", ".xls", ".xlsx"}
 
 # issue_id -> (category, [new documents to add to timeline])

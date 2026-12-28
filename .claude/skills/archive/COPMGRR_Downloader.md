@@ -24,7 +24,7 @@ One sub-folder per COPMGRR number. All statuses share the same root folder.
 ## How to Run
 
 ```bash
-cd "E:\wamp64\www\Power.Talks"
+cd "D:\wamp64\www\Power.Talks"
 python "Database Codes/download_ercot_copmgrr.py"
 ```
 

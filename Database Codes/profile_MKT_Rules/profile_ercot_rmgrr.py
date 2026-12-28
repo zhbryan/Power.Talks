@@ -25,7 +25,7 @@ _TL_ERCOT_PAT  = re.compile(r'ercot.?comments', re.IGNORECASE)
 _TL_IMPACT_PAT = re.compile(r'impact.?analysis', re.IGNORECASE)
 
 # ─── SETTINGS ────────────────────────────────────────────────────────────────
-BASE_DIR      = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\RMGRR"
+BASE_DIR      = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\RMGRR"
 EXCEL_TRACKER = os.path.join(BASE_DIR, "Current List of RMGRRs.xlsx")
 
 # ─── STATUS MAP ──────────────────────────────────────────────────────────────

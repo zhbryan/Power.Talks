@@ -30,7 +30,7 @@ except Exception:
 # Reuse the summarizer's AI client, model settings, and prompt.
 from summarize_ercot_nprr import ai_impacts_summary, get_ai, _ai_usage, AI_MODEL
 
-BASE_DIR = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\NPRR"
+BASE_DIR = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\NPRR"
 
 
 def preflight():

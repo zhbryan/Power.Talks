@@ -35,7 +35,7 @@
   <Actions Context="Author">
     <Exec>
       <Command>cmd.exe</Command>
-      <Arguments>/c "E:\wamp64\www\Power.Talks\Database Codes\download_GALLERY_charts\run_gallery_routine.bat" --ai-budget 250 --max-docs 250</Arguments>
+      <Arguments>/c "D:\wamp64\www\Power.Talks\Database Codes\download_GALLERY_charts\run_gallery_routine.bat" --ai-budget 250 --max-docs 250</Arguments>
     </Exec>
   </Actions>
 </Task>

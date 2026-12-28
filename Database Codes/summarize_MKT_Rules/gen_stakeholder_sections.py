@@ -36,7 +36,7 @@ try:
 except Exception:
     pass
 
-ROOT = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
+ROOT = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
 AI_MODEL = "claude-opus-5-5"
 AI_MAX_TOKENS = 700
 DOC_CHAR_CAP = 4000      # per-document text fed to the model

@@ -47,7 +47,7 @@ MEETING_DATES = None
 SINCE_YEAR = date.today().year
 
 # Root folder; each committee gets BASE_ROOT/<ABBREV>/YYYY-MM-DD/<files>
-BASE_ROOT = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS"
+BASE_ROOT = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS"
 
 # Seconds to pause between HTTP requests.
 REQUEST_DELAY = 1.0

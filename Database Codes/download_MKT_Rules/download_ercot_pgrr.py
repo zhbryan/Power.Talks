@@ -37,7 +37,7 @@ PGRR_NUMBERS = None
 APPROVED_MIN_PGRR = 0
 
 # Local folder where files will be saved (one sub-folder per PGRR).
-PENDING_DIR   = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\PGRR"
+PENDING_DIR   = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\PGRR"
 WITHDRAWN_DIR = PENDING_DIR
 APPROVED_DIR  = PENDING_DIR
 
@@ -48,7 +48,7 @@ REQUEST_DELAY = 1.5
 DOWNLOAD_EXTS = {".pdf", ".doc", ".docx", ".xls", ".xlsx"}
 
 # Excel workbook used to track which PGRR numbers have been seen before.
-EXCEL_TRACKER = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\PGRR\Current List of PGRRs.xlsx"
+EXCEL_TRACKER = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\PGRR\Current List of PGRRs.xlsx"
 
 # ─────────────────────────────────────────────────────────────────────────────
 

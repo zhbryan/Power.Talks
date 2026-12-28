@@ -53,7 +53,7 @@ Run this after any downloader run (see `ERCOT-Market-Rules-Downloader` skill) an
 Each category has a batch script:
 
 ```bash
-cd "E:\wamp64\www\Power.Talks"
+cd "D:\wamp64\www\Power.Talks"
 python "Database Codes/summarize_MKT_Rules/summarize_ercot_nprr.py"     # NPRR
 python "Database Codes/summarize_MKT_Rules/summarize_ercot_nogrr.py"   # NOGRR
 python "Database Codes/summarize_MKT_Rules/summarize_ercot_pgrr.py"    # PGRR

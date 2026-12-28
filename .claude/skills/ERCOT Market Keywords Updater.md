@@ -101,7 +101,7 @@ Capture source URLs as you go; they go in the **Sources** section.
 
 ### 4. Regenerate the JSON companion
 ```bash
-cd "E:\wamp64\www\Power.Talks"
+cd "D:\wamp64\www\Power.Talks"
 py -3 "Database Codes/reference_info/build_keywords_json.py"          # build + report
 py -3 "Database Codes/reference_info/build_keywords_json.py" --quiet  # headless
 ```

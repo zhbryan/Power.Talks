@@ -58,7 +58,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $TaskName = "Power.Talks Backfills"
-$Bat      = "E:\wamp64\www\Power.Talks\Database Codes\run_routine.bat"
+$Bat      = "D:\wamp64\www\Power.Talks\Database Codes\run_routine.bat"
 $Refresh  = "Power.Talks Daily Refresh"
 
 if ($Unregister) {

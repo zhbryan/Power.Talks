@@ -10,6 +10,6 @@ REM window was used up and the remaining documents were left for the next run
 REM (see the per-run log under "Documents Database\GALLERY\routine_log\").
 
 setlocal
-cd /d "E:\wamp64\www\Power.Talks"
+cd /d "D:\wamp64\www\Power.Talks"
 py -3 "Database Codes\download_GALLERY_charts\run_gallery_routine.py" %*
 exit /b %ERRORLEVEL%

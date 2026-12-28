@@ -20,7 +20,7 @@ import re
 import sys
 import json
 
-ROOT = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
+ROOT = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
 CATEGORIES = ["NPRR", "COPMGRR", "PGRR", "SCR", "NOGRR", "RMGRR"]
 
 

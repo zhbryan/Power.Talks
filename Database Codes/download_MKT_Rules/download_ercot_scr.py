@@ -33,7 +33,7 @@ from urllib.parse import urljoin, unquote
 SCR_NUMBERS = None
 
 # Local folder where files will be saved (one sub-folder per SCR).
-BASE_DIR = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\SCR"
+BASE_DIR = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\SCR"
 
 # Seconds to pause between HTTP requests (be polite to the server).
 REQUEST_DELAY = 1.5

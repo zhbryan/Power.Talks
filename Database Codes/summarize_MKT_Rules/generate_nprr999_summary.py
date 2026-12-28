@@ -287,7 +287,7 @@ body(doc,
     "with NPRR1008 should be verified before the iCAT project goes live.")
 
 # ── Save .docx ────────────────────────────────────────────────────────────────
-out_dir  = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\NPRR\NPRR999\Quick runs"
+out_dir  = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\NPRR\NPRR999\Quick runs"
 out_path = os.path.join(out_dir, "NPRR999 Summary.docx")
 os.makedirs(out_dir, exist_ok=True)
 doc.save(out_path)

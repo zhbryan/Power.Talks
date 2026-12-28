@@ -19,6 +19,6 @@ REM retried the next day). Log:
 REM "Documents Database\ERCOT.STKHDR.MEETS\_webcast_log\daily_check.log"
 
 setlocal
-cd /d "E:\wamp64\www\Power.Talks"
+cd /d "D:\wamp64\www\Power.Talks"
 py -3 "Database Codes\download_STKHDR_Meets\daily_ercot_board_webcast_check.py" %*
 exit /b %ERRORLEVEL%

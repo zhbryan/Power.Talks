@@ -21,7 +21,7 @@ from datetime import datetime
 from docx import Document as DocxDoc
 import win32com.client
 
-BASE = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
+BASE = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
 CATEGORIES = ["NPRR", "NOGRR", "PGRR", "RMGRR", "SCR", "COPMGRR"]
 NOW = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
 

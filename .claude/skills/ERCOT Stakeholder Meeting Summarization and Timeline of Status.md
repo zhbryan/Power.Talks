@@ -90,7 +90,7 @@ List all `YYYY-MM-DD` sub-folders in `Documents Database/ERCOT.STKHDR.MEETS/<COM
 import os, re
 from datetime import date
 
-ROOT = rf"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS\{committee}"
+ROOT = rf"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS\{committee}"
 date_pattern = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 folders = sorted(
     f for f in os.listdir(ROOT)

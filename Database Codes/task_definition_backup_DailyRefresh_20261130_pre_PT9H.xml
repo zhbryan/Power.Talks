@@ -35,7 +35,7 @@
   </Triggers>
   <Actions Context="Author">
     <Exec>
-      <Command>E:\wamp64\www\Power.Talks\Database Codes\run_routine.bat</Command>
+      <Command>D:\wamp64\www\Power.Talks\Database Codes\run_routine.bat</Command>
     </Exec>
   </Actions>
 </Task>

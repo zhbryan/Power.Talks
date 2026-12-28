@@ -18,7 +18,7 @@ from datetime import datetime
 from gen_stkhdr_profiles import (group_summary, doc_sort_key,
                                  NON_DOC_SUFFIXES)
 
-BASE = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS"
+BASE = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 

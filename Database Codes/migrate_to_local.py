@@ -15,12 +15,12 @@ MIGRATIONS = [
     {
         "label": "NPRR",
         "src":   Path(r"C:\Users\chunl\OneDrive\Documents\Business Ventures\Power.Talks\Documents Database\ERCOT.MKT.RULES\NPRR"),
-        "dst":   Path(r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\NPRR"),
+        "dst":   Path(r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\NPRR"),
     },
     {
         "label": "SCR",
         "src":   Path(r"C:\Users\chunl\OneDrive\Documents\Business Ventures\Power.Talks\Documents Database\ERCOT.MKT.RULES\SCR"),
-        "dst":   Path(r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\SCR"),
+        "dst":   Path(r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\SCR"),
     },
 ]
 

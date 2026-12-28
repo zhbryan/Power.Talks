@@ -52,7 +52,7 @@ ercot.com page anywhere) were **deleted 2026-06-18**.
 
 **Run all committees:**
 ```bash
-cd "E:\wamp64\www\Power.Talks"
+cd "D:\wamp64\www\Power.Talks"
 python "Database Codes/download_STKHDR_Meets/download_ercot_stkhdr.py"
 ```
 
@@ -322,7 +322,7 @@ Documents Database/ERCOT.STKHDR.MEETS/_timeline.json
 **Run**
 
 ```bash
-cd "E:\wamp64\www\Power.Talks\Database Codes\download_STKHDR_Meets"
+cd "D:\wamp64\www\Power.Talks\Database Codes\download_STKHDR_Meets"
 python gen_stkhdr_timeline.py            # --window N, --quiet
 ```
 

@@ -20,7 +20,7 @@ import json
 import os
 import sys
 
-BASE = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
+BASE = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
 DOC_EXTS = {".pdf", ".doc", ".docx", ".xls", ".xlsx"}
 
 

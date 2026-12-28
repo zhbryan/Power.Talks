@@ -16,6 +16,6 @@ REM failed (see the per-day log under
 REM "Documents Database\ERCOT.STKHDR.MEETS\_report_log\").
 
 setlocal
-cd /d "E:\wamp64\www\Power.Talks"
+cd /d "D:\wamp64\www\Power.Talks"
 py -3 "Database Codes\download_STKHDR_Meets\run_meeting_reports.py" %*
 exit /b %ERRORLEVEL%

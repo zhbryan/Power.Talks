@@ -29,7 +29,7 @@ def gen_arrays(category, base, zero_pad=0):
         buckets.setdefault(status, []).append(entry)
     return buckets
 
-DB = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
+DB = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES"
 
 # Zero-padded issue numbers in Quick runs filenames (e.g. COPMGRR051)
 ZERO_PAD = {"COPMGRR": 3}

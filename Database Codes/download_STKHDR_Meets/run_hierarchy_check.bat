@@ -22,7 +22,7 @@ REM
 REM Log: "Documents Database\ERCOT.STKHDR.MEETS\_hierarchy_log\weekly_check.log"
 
 setlocal
-cd /d "E:\wamp64\www\Power.Talks"
+cd /d "D:\wamp64\www\Power.Talks"
 
 set "LOGDIR=Documents Database\ERCOT.STKHDR.MEETS\_hierarchy_log"
 if not exist "%LOGDIR%" mkdir "%LOGDIR%"

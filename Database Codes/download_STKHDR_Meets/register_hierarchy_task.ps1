@@ -47,7 +47,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $TaskName = "Power.Talks Hierarchy Check"
-$Bat      = "E:\wamp64\www\Power.Talks\Database Codes\download_STKHDR_Meets\run_hierarchy_check.bat"
+$Bat      = "D:\wamp64\www\Power.Talks\Database Codes\download_STKHDR_Meets\run_hierarchy_check.bat"
 
 if ($Unregister) {
   Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false

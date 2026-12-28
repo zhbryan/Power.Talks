@@ -47,7 +47,7 @@ removed | ~C changed`.
 ## How to run
 
 ```bash
-cd "E:\wamp64\www\Power.Talks"
+cd "D:\wamp64\www\Power.Talks"
 py -3 "Database Codes/reference_info/update_ercot_glossary.py"          # build + report
 py -3 "Database Codes/reference_info/update_ercot_glossary.py" --quiet  # nightly mode
 ```

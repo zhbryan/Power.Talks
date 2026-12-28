@@ -23,7 +23,7 @@ import win32com.client
 import anthropic
 
 # ─── SETTINGS ────────────────────────────────────────────────────────────────
-BASE_DIR = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\PGRR"
+BASE_DIR = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\PGRR"
 AI_MODEL = "claude-opus-5-5"
 AI_MAX_TOKENS = 600
 

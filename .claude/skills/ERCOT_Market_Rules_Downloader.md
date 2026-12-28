@@ -36,7 +36,7 @@ Documents Database/ERCOT.MKT.RULES/<CATEGORY>/
 ## How to Run an Existing Script
 
 ```bash
-cd "E:\wamp64\www\Power.Talks"
+cd "D:\wamp64\www\Power.Talks"
 python "Database Codes/download_ercot_nprr.py"
 ```
 

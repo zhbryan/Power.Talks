@@ -904,7 +904,7 @@ Each meeting calendar page (§8) lists downloadable documents: agendas, minutes,
 
 **Root download directory:**
 ```
-E:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS\
+D:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS\
 ```
 
 **Folder hierarchy:**
@@ -998,7 +998,7 @@ def extract_doc_links(markdown_text):
 from datetime import datetime
 import os
 
-BASE_DIR = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS"
+BASE_DIR = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS"
 
 def get_target_folder(committee_abbrev, meeting_date_str):
     """
@@ -1030,7 +1030,7 @@ import requests
 from datetime import datetime
 from urllib.parse import urlparse
 
-BASE_DIR = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS"
+BASE_DIR = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.STKHDR.MEETS"
 DOWNLOADABLE_EXTS = (".pdf", ".docx", ".doc", ".xlsx", ".xls",
                      ".pptx", ".ppt", ".zip")
 HEADERS = {

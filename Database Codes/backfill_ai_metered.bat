@@ -13,7 +13,7 @@ REM to the Claude subscription (POWERTALKS_AI_BACKEND=cli). Run this by hand onc
 REM Each script prints its own AI token/cost total at the end; see the log.
 REM ============================================================================
 setlocal
-cd /d "E:\wamp64\www\Power.Talks\Database Codes\summarize_MKT_Rules"
+cd /d "D:\wamp64\www\Power.Talks\Database Codes\summarize_MKT_Rules"
 
 set "POWERTALKS_AI_BACKEND=api"
 set "POWERTALKS_FORCE_ALL=1"

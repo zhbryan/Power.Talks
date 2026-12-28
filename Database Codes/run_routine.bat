@@ -7,6 +7,6 @@ REM Exit code is 0 when every step succeeded, 1 if any step failed (see the
 REM per-run log under "Database Codes\logs\").
 
 setlocal
-cd /d "E:\wamp64\www\Power.Talks"
+cd /d "D:\wamp64\www\Power.Talks"
 py -3 "Database Codes\run_routine.py" %*
 exit /b %ERRORLEVEL%

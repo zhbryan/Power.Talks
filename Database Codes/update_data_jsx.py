@@ -13,7 +13,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = r"E:\wamp64\www\Power.Talks\html\src\data.jsx"
+DATA = r"D:\wamp64\www\Power.Talks\html\src\data.jsx"
 
 def splice(src, cat):
     gen_path = os.path.join(HERE, f"{cat.lower()}_data_temp.txt")

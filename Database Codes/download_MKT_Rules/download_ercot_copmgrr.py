@@ -38,7 +38,7 @@ APPROVED_MIN_COPMGRR = 0
 
 
 # Local folder where files will be saved (one sub-folder per COPMGRR).
-PENDING_DIR   = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\COPMGRR"
+PENDING_DIR   = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\COPMGRR"
 WITHDRAWN_DIR = PENDING_DIR
 APPROVED_DIR  = PENDING_DIR
 
@@ -49,7 +49,7 @@ REQUEST_DELAY = 1.5
 DOWNLOAD_EXTS = {".pdf", ".doc", ".docx", ".xls", ".xlsx"}
 
 # Excel workbook used to track which COPMGRR numbers have been seen before.
-EXCEL_TRACKER = r"E:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\COPMGRR\Current List of COPMGRRs.xlsx"
+EXCEL_TRACKER = r"D:\wamp64\www\Power.Talks\Documents Database\ERCOT.MKT.RULES\COPMGRR\Current List of COPMGRRs.xlsx"
 
 # ─────────────────────────────────────────────────────────────────────────────
 
