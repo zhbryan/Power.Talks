@@ -102,6 +102,7 @@ const NPRR_PENDING = [
   { n: 1356, title: "Protocol Cleanup of Section 16.11, Financial Security for Counter-Parties" },
   { n: 1357, title: "As-Built GREDP Language for IRRs" },
   { n: 1358, title: "400-Yard Rule Exemption" },
+  { n: 1359, title: "Clawback of Payments Made to Decertified FFSS Resources" },
 ];
 
 const NPRR_APPROVED = [

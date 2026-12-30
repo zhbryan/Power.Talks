@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-27T04:22:54",
+ "generated_at": "2026-12-30T04:23:44",
  "window_days": 14,
  "topic_count": 73,
  "categories": [
@@ -13,7 +13,7 @@
      "note": "built — Stats Illustrator",
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_190_cd_dam_settlement_point_prices"
      ],
@@ -24,7 +24,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -38,7 +38,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_183_cd_dam_hourly_lmps"
      ],
@@ -49,7 +49,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -63,7 +63,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_190_cd_dam_settlement_point_prices"
      ],
@@ -74,7 +74,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -88,7 +88,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_523_cd_dam_system_lambda",
       "np4_190_cd_dam_settlement_point_prices"
@@ -100,7 +100,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -111,7 +111,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -174,8 +174,8 @@
      "category": "Prices & settlement",
      "note": null,
      "status": "ready",
-     "fill": 0.8549,
-     "last": "2026-12-27",
+     "fill": 0.9245,
+     "last": "2026-12-30",
      "tables": [
       "np6_788_cd_lmps_by_resource_nodes_load_zones_and_tr"
      ],
@@ -185,8 +185,8 @@
        "table": "np6_788_cd_lmps_by_resource_nodes_load_zones_and_tr",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.8549,
-       "last": "2026-12-27",
+       "fill": 0.9245,
+       "last": "2026-12-30",
        "freq": "Event - Per SCED Run",
        "expect": 288,
        "members": 1
@@ -199,8 +199,8 @@
      "category": "Prices & settlement",
      "note": null,
      "status": "ready",
-     "fill": 0.875,
-     "last": "2026-12-27",
+     "fill": 0.9243,
+     "last": "2026-12-30",
      "tables": [
       "np6_322_cd_sced_system_lambda"
      ],
@@ -210,8 +210,8 @@
        "table": "np6_322_cd_sced_system_lambda",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.875,
-       "last": "2026-12-27",
+       "fill": 0.9243,
+       "last": "2026-12-30",
        "freq": "Event - Per SCED Run",
        "expect": 288,
        "members": 1
@@ -224,8 +224,8 @@
      "category": "Prices & settlement",
      "note": null,
      "status": "ready",
-     "fill": 0.7786,
-     "last": "2026-12-27",
+     "fill": 0.8654,
+     "last": "2026-12-30",
      "tables": [
       "np6_323_cd_real_time_price_adders_by_sced_interval",
       "np6_324_cd_real_time_price_adders_for_15_minute_set"
@@ -236,8 +236,8 @@
        "table": "np6_323_cd_real_time_price_adders_by_sced_interval",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.8336,
-       "last": "2026-12-27",
+       "fill": 0.9502,
+       "last": "2026-12-30",
        "freq": "Event - Per SCED Run",
        "expect": 288,
        "members": 1
@@ -247,8 +247,8 @@
        "table": "np6_324_cd_real_time_price_adders_for_15_minute_set",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.7786,
-       "last": "2026-12-27",
+       "fill": 0.8654,
+       "last": "2026-12-30",
        "freq": "Chron - 15 Minutes",
        "expect": 96,
        "members": 1
@@ -261,8 +261,8 @@
      "category": "Prices & settlement",
      "note": null,
      "status": "ready",
-     "fill": 0.7778,
-     "last": "2026-12-27",
+     "fill": 0.8638,
+     "last": "2026-12-30",
      "tables": [
       "np6_326_cd_real_time_price_for_sog",
       "np6_327_cd_lmp_by_sog_including_price_adders"
@@ -273,8 +273,8 @@
        "table": "np6_326_cd_real_time_price_for_sog",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.7778,
-       "last": "2026-12-27",
+       "fill": 0.8638,
+       "last": "2026-12-30",
        "freq": "Chron - 15 Minutes",
        "expect": 96,
        "members": 1
@@ -284,8 +284,8 @@
        "table": "np6_327_cd_lmp_by_sog_including_price_adders",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.8356,
-       "last": "2026-12-27",
+       "fill": 0.9516,
+       "last": "2026-12-30",
        "freq": "Event - Per SCED Run",
        "expect": 288,
        "members": 1
@@ -298,8 +298,8 @@
      "category": "Prices & settlement",
      "note": "built — Stats Illustrator",
      "status": "ready",
-     "fill": 0.9417,
-     "last": "2026-12-27",
+     "fill": 0.9403,
+     "last": "2026-12-30",
      "tables": [
       "np6_905_cd_settlement_point_prices_at_resource_node"
      ],
@@ -309,8 +309,8 @@
        "table": "np6_905_cd_settlement_point_prices_at_resource_node",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.9417,
-       "last": "2026-12-27",
+       "fill": 0.9403,
+       "last": "2026-12-30",
        "freq": "Chron - 15 Minutes",
        "expect": 96,
        "members": 1
@@ -329,7 +329,7 @@
      "note": "built — Stats Illustrator",
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_188_cd_dam_clearing_prices_for_capacity"
      ],
@@ -340,7 +340,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -354,7 +354,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_33_cd_dam_ancillary_service_plan",
       "np4_532_cd_dam_total_ancillary_services_sold"
@@ -366,7 +366,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -377,7 +377,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -391,7 +391,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_212_cd_dam_and_sced_ancillary_service_demand_cu"
      ],
@@ -402,7 +402,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -415,8 +415,8 @@
      "category": "Ancillary services",
      "note": null,
      "status": "partial",
-     "fill": 0.4524,
-     "last": "2026-12-26",
+     "fill": 0.247,
+     "last": "2026-12-29",
      "tables": [
       "np4_213_cd_hourly_ruc_ancillary_service_demand_curv",
       "np4_214_cd_daily_ruc_ancillary_service_demand_curve",
@@ -428,8 +428,8 @@
        "table": "np4_213_cd_hourly_ruc_ancillary_service_demand_curv",
        "date_col": "deliverydate",
        "status": "partial",
-       "fill": 0.4524,
-       "last": "2026-12-26",
+       "fill": 0.247,
+       "last": "2026-12-29",
        "freq": "Event - Per HRUC Run",
        "expect": 24,
        "members": 1
@@ -440,7 +440,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DRUC Run",
        "expect": 1,
        "members": 1
@@ -451,7 +451,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2027-01-03",
+       "last": "2027-01-06",
        "freq": "Event - Per WRUC Run",
        "expect": 1,
        "members": 1
@@ -465,7 +465,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_19_cd_dam_aggregated_ancillary_service_offer_c"
      ],
@@ -476,7 +476,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -489,8 +489,8 @@
      "category": "Ancillary services",
      "note": null,
      "status": "partial",
-     "fill": 0.4524,
-     "last": "2026-12-26",
+     "fill": 0.247,
+     "last": "2026-12-29",
      "tables": [
       "np5_525_cd_weekly_ruc_ancillary_service_deployment",
       "np5_526_cd_projected_ancillary_service_deployments",
@@ -504,7 +504,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per WRUC Run",
        "expect": 1,
        "members": 1
@@ -515,7 +515,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -526,7 +526,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DRUC Run",
        "expect": 1,
        "members": 1
@@ -536,8 +536,8 @@
        "table": "np5_528_cd_hourly_ruc_ancillary_service_deployment",
        "date_col": "deliverydate",
        "status": "partial",
-       "fill": 0.4524,
-       "last": "2026-12-26",
+       "fill": 0.247,
+       "last": "2026-12-29",
        "freq": "Event - Per HRUC Run",
        "expect": 24,
        "members": 1
@@ -550,8 +550,8 @@
      "category": "Ancillary services",
      "note": null,
      "status": "ready",
-     "fill": 0.8368,
-     "last": "2026-12-27",
+     "fill": 0.9516,
+     "last": "2026-12-30",
      "tables": [
       "np6_328_cd_total_capability_of_resources_available"
      ],
@@ -561,8 +561,8 @@
        "table": "np6_328_cd_total_capability_of_resources_available",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.8368,
-       "last": "2026-12-27",
+       "fill": 0.9516,
+       "last": "2026-12-30",
        "freq": "Event - Per SCED Run",
        "expect": 288,
        "members": 1
@@ -575,8 +575,8 @@
      "category": "Ancillary services",
      "note": "built — Stats Illustrator",
      "status": "ready",
-     "fill": 0.9062,
-     "last": "2026-12-27",
+     "fill": 0.9403,
+     "last": "2026-12-30",
      "tables": [
       "np6_331_cd_real_time_clearing_prices_for_capacity_b",
       "np6_332_cd_real_time_clearing_prices_for_capacity_b"
@@ -588,7 +588,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 0.9403,
-       "last": "2026-12-27",
+       "last": "2026-12-30",
        "freq": "Chron - 15 Minutes",
        "expect": 96,
        "members": 1
@@ -598,8 +598,8 @@
        "table": "np6_332_cd_real_time_clearing_prices_for_capacity_b",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.9062,
-       "last": "2026-12-27",
+       "fill": 0.9521,
+       "last": "2026-12-30",
        "freq": "Event - Per SCED Run",
        "expect": 288,
        "members": 1
@@ -643,7 +643,7 @@
      "note": "built — Stats Illustrator",
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "gen_55_cd_hourly_real_time_load_vs_actual_report"
      ],
@@ -654,7 +654,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -668,7 +668,7 @@
      "note": "high value, no new plumbing",
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "gen_55_cd_hourly_real_time_load_vs_actual_report"
      ],
@@ -679,7 +679,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -693,7 +693,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "gen_55_cd_hourly_real_time_load_vs_actual_report"
      ],
@@ -704,7 +704,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -718,7 +718,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np3_561_cd_seven_day_load_forecast_by_weather_zone",
       "np3_565_cd_seven_day_load_forecast_by_model_and_wea",
@@ -731,7 +731,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -742,7 +742,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -753,7 +753,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -791,8 +791,8 @@
      "category": "Load & demand",
      "note": null,
      "status": "partial",
-     "fill": 0.4343,
-     "last": "2026-12-27",
+     "fill": 0.4627,
+     "last": "2026-12-30",
      "tables": [
       "np3_562_cd_intra_hour_load_forecast_by_weather_zone"
      ],
@@ -802,8 +802,8 @@
        "table": "np3_562_cd_intra_hour_load_forecast_by_weather_zone",
        "date_col": "content_date",
        "status": "partial",
-       "fill": 0.4343,
-       "last": "2026-12-27",
+       "fill": 0.4627,
+       "last": "2026-12-30",
        "freq": "Chron - 5 Minutes",
        "expect": 288,
        "members": 1
@@ -842,7 +842,7 @@
      "note": null,
      "status": "partial",
      "fill": 0.1667,
-     "last": "2026-12-27",
+     "last": "2026-12-30",
      "tables": [
       "np3_765_cd_approved_dc_tie_schedules",
       "np6_626_cd_state_estimator_load_report_dc_ties_flow"
@@ -854,7 +854,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2027-01-03",
+       "last": "2027-01-06",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -865,7 +865,7 @@
        "date_col": "content_date",
        "status": "partial",
        "fill": 0.1667,
-       "last": "2026-12-27",
+       "last": "2026-12-30",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -879,7 +879,7 @@
      "note": "superseded by gen_55 for the system total",
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-25",
+     "last": "2026-12-28",
      "tables": [
       "np6_345_cd_actual_system_load_by_weather_zone",
       "np6_346_cd_actual_system_load_by_forecast_zone"
@@ -891,7 +891,7 @@
        "date_col": "operday",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-25",
+       "last": "2026-12-28",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -902,7 +902,7 @@
        "date_col": "operday",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-25",
+       "last": "2026-12-28",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -915,8 +915,8 @@
      "category": "Load & demand",
      "note": null,
      "status": "partial",
-     "fill": 0.1429,
-     "last": "2026-12-26",
+     "fill": 0.1339,
+     "last": "2026-12-29",
      "tables": [
       "np6_235_cd_system_wide_demand"
      ],
@@ -926,8 +926,8 @@
        "table": "np6_235_cd_system_wide_demand",
        "date_col": "deliverydate",
        "status": "partial",
-       "fill": 0.1429,
-       "last": "2026-12-26",
+       "fill": 0.1339,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -970,8 +970,8 @@
      "category": "Renewables",
      "note": "strongest untapped set",
      "status": "ready",
-     "fill": 0.7946,
-     "last": "2026-12-26",
+     "fill": 1.0,
+     "last": "2026-12-29",
      "tables": [
       "np4_732_cd_wind_power_production_hourly_averaged_ac",
       "np4_742_cd_wind_power_production_hourly_averaged_ac"
@@ -982,8 +982,8 @@
        "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -993,8 +993,8 @@
        "table": "np4_742_cd_wind_power_production_hourly_averaged_ac",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1007,8 +1007,8 @@
      "category": "Renewables",
      "note": "strongest untapped set",
      "status": "ready",
-     "fill": 0.7946,
-     "last": "2026-12-26",
+     "fill": 1.0,
+     "last": "2026-12-29",
      "tables": [
       "np4_737_cd_solar_power_production_hourly_averaged_a",
       "np4_745_cd_solar_power_production_hourly_averaged_a"
@@ -1019,8 +1019,8 @@
        "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1030,8 +1030,8 @@
        "table": "np4_745_cd_solar_power_production_hourly_averaged_a",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1044,8 +1044,8 @@
      "category": "Renewables",
      "note": null,
      "status": "ready",
-     "fill": 0.7946,
-     "last": "2026-12-26",
+     "fill": 1.0,
+     "last": "2026-12-29",
      "tables": [
       "np4_732_cd_wind_power_production_hourly_averaged_ac",
       "np4_737_cd_solar_power_production_hourly_averaged_a"
@@ -1056,8 +1056,8 @@
        "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1067,8 +1067,8 @@
        "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1081,8 +1081,8 @@
      "category": "Renewables",
      "note": null,
      "status": "ready",
-     "fill": 0.7946,
-     "last": "2026-12-26",
+     "fill": 1.0,
+     "last": "2026-12-29",
      "tables": [
       "np4_732_cd_wind_power_production_hourly_averaged_ac",
       "np4_737_cd_solar_power_production_hourly_averaged_a"
@@ -1093,8 +1093,8 @@
        "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1104,8 +1104,8 @@
        "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1118,8 +1118,8 @@
      "category": "Renewables",
      "note": null,
      "status": "ready",
-     "fill": 0.7946,
-     "last": "2026-12-26",
+     "fill": 1.0,
+     "last": "2026-12-29",
      "tables": [
       "np4_442_cd_hourly_system_wide_and_regional_wind_for",
       "np4_443_cd_hourly_system_wide_and_regional_solar_fo"
@@ -1130,8 +1130,8 @@
        "table": "np4_442_cd_hourly_system_wide_and_regional_wind_for",
        "date_col": "deliverydate",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1142,7 +1142,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event",
        "expect": 1,
        "members": 1
@@ -1155,8 +1155,8 @@
      "category": "Renewables",
      "note": null,
      "status": "partial",
-     "fill": 0.436,
-     "last": "2026-12-27",
+     "fill": 0.4634,
+     "last": "2026-12-30",
      "tables": [
       "np4_751_cd_intra_hour_wind_power_forecast_by_geogra",
       "np4_752_cd_intra_hour_solar_power_forecast_by_geogr"
@@ -1167,8 +1167,8 @@
        "table": "np4_751_cd_intra_hour_wind_power_forecast_by_geogra",
        "date_col": "content_date",
        "status": "partial",
-       "fill": 0.436,
-       "last": "2026-12-27",
+       "fill": 0.4634,
+       "last": "2026-12-30",
        "freq": "Chron - 5 Minutes",
        "expect": 288,
        "members": 1
@@ -1178,8 +1178,8 @@
        "table": "np4_752_cd_intra_hour_solar_power_forecast_by_geogr",
        "date_col": "content_date",
        "status": "partial",
-       "fill": 0.436,
-       "last": "2026-12-27",
+       "fill": 0.4634,
+       "last": "2026-12-30",
        "freq": "Chron - 5 Minutes",
        "expect": 288,
        "members": 1
@@ -1192,8 +1192,8 @@
      "category": "Renewables",
      "note": null,
      "status": "ready",
-     "fill": 0.7946,
-     "last": "2026-12-26",
+     "fill": 1.0,
+     "last": "2026-12-29",
      "tables": [
       "np4_732_cd_wind_power_production_hourly_averaged_ac",
       "np4_737_cd_solar_power_production_hourly_averaged_a",
@@ -1205,8 +1205,8 @@
        "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1216,8 +1216,8 @@
        "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1228,7 +1228,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1241,8 +1241,8 @@
      "category": "Renewables",
      "note": null,
      "status": "ready",
-     "fill": 0.7946,
-     "last": "2026-12-26",
+     "fill": 1.0,
+     "last": "2026-12-29",
      "tables": [
       "np4_732_cd_wind_power_production_hourly_averaged_ac",
       "np4_737_cd_solar_power_production_hourly_averaged_a"
@@ -1253,8 +1253,8 @@
        "table": "np4_732_cd_wind_power_production_hourly_averaged_ac",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1264,8 +1264,8 @@
        "table": "np4_737_cd_solar_power_production_hourly_averaged_a",
        "date_col": "delivery_date",
        "status": "ready",
-       "fill": 0.7946,
-       "last": "2026-12-26",
+       "fill": 1.0,
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1278,8 +1278,8 @@
      "category": "Renewables",
      "note": null,
      "status": "partial",
-     "fill": 0.3862,
-     "last": "2026-12-27",
+     "fill": 0.4146,
+     "last": "2026-12-30",
      "tables": [
       "np4_733_cd_wind_power_production_actual_5_minute_av",
       "np4_738_cd_solar_power_production_actual_5_minute_a",
@@ -1292,8 +1292,8 @@
        "table": "np4_733_cd_wind_power_production_actual_5_minute_av",
        "date_col": "content_date",
        "status": "partial",
-       "fill": 0.3938,
-       "last": "2026-12-27",
+       "fill": 0.4248,
+       "last": "2026-12-30",
        "freq": "Chron - 5 Minutes",
        "expect": 288,
        "members": 1
@@ -1303,8 +1303,8 @@
        "table": "np4_738_cd_solar_power_production_actual_5_minute_a",
        "date_col": "content_date",
        "status": "partial",
-       "fill": 0.3936,
-       "last": "2026-12-27",
+       "fill": 0.4245,
+       "last": "2026-12-30",
        "freq": "Chron - 5 Minutes",
        "expect": 288,
        "members": 1
@@ -1314,8 +1314,8 @@
        "table": "np4_743_cd_wind_power_production_actual_5_minute_av",
        "date_col": "content_date",
        "status": "partial",
-       "fill": 0.3936,
-       "last": "2026-12-27",
+       "fill": 0.4245,
+       "last": "2026-12-30",
        "freq": "Chron - 5 Minutes",
        "expect": 288,
        "members": 1
@@ -1325,8 +1325,8 @@
        "table": "np4_746_cd_solar_power_production_actual_5_minute_a",
        "date_col": "content_date",
        "status": "partial",
-       "fill": 0.3862,
-       "last": "2026-12-27",
+       "fill": 0.4146,
+       "last": "2026-12-30",
        "freq": "Chron - 5 Minutes",
        "expect": 288,
        "members": 1
@@ -1345,7 +1345,7 @@
      "note": "built — Stats Illustrator",
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_191_cd_dam_shadow_prices"
      ],
@@ -1356,7 +1356,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -1370,7 +1370,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_191_cd_dam_shadow_prices"
      ],
@@ -1381,7 +1381,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -1395,7 +1395,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_191_cd_dam_shadow_prices"
      ],
@@ -1406,7 +1406,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -1419,8 +1419,8 @@
      "category": "Congestion & transmission",
      "note": null,
      "status": "partial",
-     "fill": 0.4524,
-     "last": "2026-12-26",
+     "fill": 0.247,
+     "last": "2026-12-29",
      "tables": [
       "np5_753_cd_weekly_ruc_active_and_binding_transmissi",
       "np5_754_cd_daily_ruc_active_and_binding_transmissio",
@@ -1433,7 +1433,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per WRUC Run",
        "expect": 1,
        "members": 1
@@ -1444,7 +1444,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-27",
+       "last": "2026-12-30",
        "freq": "Event - Per DRUC Run",
        "expect": 1,
        "members": 1
@@ -1454,8 +1454,8 @@
        "table": "np5_755_cd_hourly_ruc_active_and_binding_transmissi",
        "date_col": "deliverydate",
        "status": "partial",
-       "fill": 0.4524,
-       "last": "2026-12-26",
+       "fill": 0.247,
+       "last": "2026-12-29",
        "freq": "Event - Per HRUC Run",
        "expect": 24,
        "members": 1
@@ -1469,7 +1469,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_194_cd_dam_ptp_obligation_results_by_settlement"
      ],
@@ -1480,7 +1480,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -1494,7 +1494,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np7_464_cd_day_ahead_point_to_point_option_price_re"
      ],
@@ -1505,7 +1505,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -1519,7 +1519,7 @@
      "note": "built — Stats Illustrator",
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-27",
+     "last": "2026-12-30",
      "tables": [
       "np6_86_cd_sced_shadow_prices_and_binding_transmiss"
      ],
@@ -1530,7 +1530,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-27",
+       "last": "2026-12-30",
        "freq": "Chron - Hourly,when needed",
        "expect": 1,
        "members": 1
@@ -1549,7 +1549,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np3_763_cd_short_term_system_adequacy_report"
      ],
@@ -1560,7 +1560,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1574,7 +1574,7 @@
      "note": null,
      "status": "stale",
      "fill": 0.1786,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np3_161_cd_available_resource_planned_outage_capaci",
       "np3_162_cd_available_resource_planned_outage_capaci",
@@ -1609,7 +1609,7 @@
        "date_col": "date",
        "status": "partial",
        "fill": 0.1786,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1623,7 +1623,7 @@
      "note": null,
      "status": "partial",
      "fill": 0.0417,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np3_764_cd_hourly_ruc_online_in_sced_offline_in_cop"
      ],
@@ -1634,7 +1634,7 @@
        "date_col": "deliverydate",
        "status": "partial",
        "fill": 0.0417,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1648,7 +1648,7 @@
      "note": null,
      "status": "partial",
      "fill": 0.0417,
-     "last": "2026-12-27",
+     "last": "2026-12-30",
      "tables": [
       "np5_108_cd_hourly_rmr_services_deployed"
      ],
@@ -1659,7 +1659,7 @@
        "date_col": "content_date",
        "status": "partial",
        "fill": 0.0417,
-       "last": "2026-12-27",
+       "last": "2026-12-30",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1672,8 +1672,8 @@
      "category": "Capacity, outages & adequacy",
      "note": null,
      "status": "ready",
-     "fill": 0.7743,
-     "last": "2026-12-27",
+     "fill": 0.8654,
+     "last": "2026-12-30",
      "tables": [
       "np4_412_cd_emergency_pricing_program_cumulative_hou"
      ],
@@ -1683,8 +1683,8 @@
        "table": "np4_412_cd_emergency_pricing_program_cumulative_hou",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.7743,
-       "last": "2026-12-27",
+       "fill": 0.8654,
+       "last": "2026-12-30",
        "freq": "Chron - 15 Minutes",
        "expect": 96,
        "members": 1
@@ -1697,8 +1697,8 @@
      "category": "Capacity, outages & adequacy",
      "note": null,
      "status": "ready",
-     "fill": 0.8289,
-     "last": "2026-12-27",
+     "fill": 0.9535,
+     "last": "2026-12-30",
      "tables": [
       "np6_915_cd_summary_report_of_hdl_and_ldl"
      ],
@@ -1708,8 +1708,8 @@
        "table": "np6_915_cd_summary_report_of_hdl_and_ldl",
        "date_col": "content_date",
        "status": "ready",
-       "fill": 0.8289,
-       "last": "2026-12-27",
+       "fill": 0.9535,
+       "last": "2026-12-30",
        "freq": "Event - Per SCED Run",
        "expect": 288,
        "members": 1
@@ -1748,7 +1748,7 @@
      "note": null,
      "status": "partial",
      "fill": 0.0417,
-     "last": "2026-12-27",
+     "last": "2026-12-30",
      "tables": [
       "np6_625_cd_state_estimator_load_report_total_ercot"
      ],
@@ -1759,7 +1759,7 @@
        "date_col": "content_date",
        "status": "partial",
        "fill": 0.0417,
-       "last": "2026-12-27",
+       "last": "2026-12-30",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1778,7 +1778,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_192_cd_dam_total_energy_purchased",
       "np4_193_cd_dam_total_energy_sold"
@@ -1790,7 +1790,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -1801,7 +1801,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -1815,7 +1815,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_192_cd_dam_total_energy_purchased",
       "gen_55_cd_hourly_real_time_load_vs_actual_report"
@@ -1827,7 +1827,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -1838,7 +1838,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Hourly",
        "expect": 24,
        "members": 1
@@ -1852,7 +1852,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_200_cd_dam_de_energized_settlement_points_in_ba"
      ],
@@ -1863,7 +1863,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Event - Per DAM Run",
        "expect": 1,
        "members": 1
@@ -1877,7 +1877,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_791_cd_day_ahead_and_real_time_system_wide_offe"
      ],
@@ -1888,7 +1888,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -1902,7 +1902,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_722_cd_weather_assumptions"
      ],
@@ -1913,7 +1913,7 @@
        "date_col": "deliverydate",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -1932,7 +1932,7 @@
      "note": "reference layer, not a chart on its own",
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-26",
+     "last": "2026-12-29",
      "tables": [
       "np4_231_cd_electrical_bus_mapping_for_heuristic_pri"
      ],
@@ -1943,7 +1943,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-26",
+       "last": "2026-12-29",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -1987,7 +1987,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-23",
+     "last": "2026-12-27",
      "tables": [
       "np3_914_ex_3_day_sced_highest_price_as_offer_select",
       "np3_915_ex_3_day_dam_highest_price_as_offer_selecte",
@@ -2000,7 +2000,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-24",
+       "last": "2026-12-27",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2011,7 +2011,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-27",
+       "last": "2026-12-30",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2022,7 +2022,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-23",
+       "last": "2026-12-27",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2036,7 +2036,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-24",
+     "last": "2026-12-26",
      "tables": [
       "np3_907_ex_2_day_dam_energy_curves",
       "np3_908_er_2_day_sced_energy_curves"
@@ -2048,7 +2048,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-24",
+       "last": "2026-12-27",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2059,7 +2059,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-24",
+       "last": "2026-12-26",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2073,7 +2073,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-24",
+     "last": "2026-12-27",
      "tables": [
       "np3_906_ex_2day_agg_sced_as_offers_regup",
       "np3_911_er_2d_agg_dam_as_offers_regdn"
@@ -2085,7 +2085,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-24",
+       "last": "2026-12-27",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 9
@@ -2096,7 +2096,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-24",
+       "last": "2026-12-27",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 26
@@ -2110,7 +2110,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-20",
+     "last": "2026-12-23",
      "tables": [
       "np3_987_ex_7_day_event_trigger_posting"
      ],
@@ -2121,7 +2121,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-20",
+       "last": "2026-12-23",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2135,7 +2135,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-24",
+     "last": "2026-12-27",
      "tables": [
       "np3_909_er_2_day_dam_bids_and_offers_reports"
      ],
@@ -2146,7 +2146,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-24",
+       "last": "2026-12-27",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2160,7 +2160,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-24",
+     "last": "2026-12-27",
      "tables": [
       "np3_910_er_2_day_real_time_gen_and_load_data_report"
      ],
@@ -2171,7 +2171,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-24",
+       "last": "2026-12-27",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2185,7 +2185,7 @@
      "note": null,
      "status": "stale",
      "fill": 0.0,
-     "last": "2026-10-27",
+     "last": "2026-10-30",
      "tables": [
       "np1_301_60_day_cop_adjustment_period_snapshot",
       "np3_991_ex_60_day_cop_all_updates"
@@ -2197,7 +2197,7 @@
        "date_col": "content_date",
        "status": "stale",
        "fill": 0.0,
-       "last": "2026-10-27",
+       "last": "2026-10-30",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2208,7 +2208,7 @@
        "date_col": "content_date",
        "status": "stale",
        "fill": 0.0,
-       "last": "2026-10-27",
+       "last": "2026-10-30",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2222,7 +2222,7 @@
      "note": null,
      "status": "stale",
      "fill": 0.0,
-     "last": "2026-10-27",
+     "last": "2026-10-30",
      "tables": [
       "np3_965_er_60_day_sced_disclosure_reports",
       "np3_966_er_60_day_dam_disclosure_reports"
@@ -2234,7 +2234,7 @@
        "date_col": "content_date",
        "status": "stale",
        "fill": 0.0,
-       "last": "2026-10-27",
+       "last": "2026-10-30",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2245,7 +2245,7 @@
        "date_col": "content_date",
        "status": "stale",
        "fill": 0.0,
-       "last": "2026-10-27",
+       "last": "2026-10-30",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2259,7 +2259,7 @@
      "note": null,
      "status": "ready",
      "fill": 1.0,
-     "last": "2026-12-24",
+     "last": "2026-12-27",
      "tables": [
       "np3_257_ex_3_day_highest_price_bids_selected_or_dis"
      ],
@@ -2270,7 +2270,7 @@
        "date_col": "content_date",
        "status": "ready",
        "fill": 1.0,
-       "last": "2026-12-24",
+       "last": "2026-12-27",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
@@ -2284,7 +2284,7 @@
      "note": null,
      "status": "stale",
      "fill": 0.0,
-     "last": "2026-06-29",
+     "last": "2026-07-02",
      "tables": [
       "np1_302_ancillary_service_obligations_report"
      ],
@@ -2295,7 +2295,7 @@
        "date_col": "content_date",
        "status": "stale",
        "fill": 0.0,
-       "last": "2026-06-29",
+       "last": "2026-07-02",
        "freq": "Chron - Daily",
        "expect": 1,
        "members": 1
