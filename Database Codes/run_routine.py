@@ -30,6 +30,13 @@ Runs the full pipeline end-to-end for both tracks and rebuilds the web page:
                     catalog, labelling which products exist in stats_illustrator
                     (data_products_table_checklist_{<date>,latest}.csv).
 
+  ERCOT MIS (no credentials)
+    8c-crr        — load any newly posted CRR auction results into the crr_*
+                    tables of stats_illustrator, scraped from the MIS mirror
+                    because the Public Data API does not carry CRR
+                    (ercot_mis/load_crr_auctions.py). A no-op on nights with no
+                    new auction; ERCOT posts roughly two a month.
+
   REFERENCE
     8e. glossary  — refresh the ERCOT glossary doc from ercot.com/glossary
                     (Database Codes/reference_info/ERCOT_Glossary.md + .json).
@@ -182,6 +189,24 @@ def build_steps(args):
                       [os.path.join(DB, "ercot_api", "backfill_all_reports.py"),
                        "--auto", "--max-days", "10", "--deadline", "05:30"],
                       os.path.join(DB, "ercot_api")))
+        # CRR auction results come from the MIS mirror (www.ercot.com/misapp/),
+        # NOT the Public Data API, which does not carry CRR at all. So this step
+        # shares nothing with the PUBAPI steps above: different host, no
+        # credentials, no lock contention -- it only writes the crr_* tables.
+        #
+        # ERCOT posts one monthly auction and one long-term sequence roughly
+        # once a month each, so on most nights this is two listing fetches and
+        # ~47 "already loaded" skips: a couple of seconds. When an auction IS
+        # new it pulls one or two zips (~25-35 MB) and loads 0.5-0.9M rows, a
+        # few minutes. Idempotent, so a repeat night costs nothing.
+        #
+        # Nightly rather than monthly for the same reason the PUBAPI block runs
+        # first: monthly results age out of MIS after ~12 months and nothing
+        # else holds them. Missing one posting is cheap; missing it until the
+        # window rolls loses that auction permanently.
+        steps.append(("MIS load new CRR auction results",
+                      [os.path.join(DB, "ercot_mis", "load_crr_auctions.py")],
+                      os.path.join(DB, "ercot_mis")))
         # NP3-560-CD is NOT wired in here, deliberately. It is in CURATED_SKIP so
         # neither seed pass touches it, and it went 97 days without a row while
         # ERCOT posted it 26 times a day -- but the generic backfill cannot load

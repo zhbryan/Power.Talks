@@ -200,6 +200,22 @@ rebuild:
 This job is registered under the Windows task **"Power.Talks Daily Refresh"**
 (2 AM) via `run_routine.py`; no separate task is needed.
 
+### Not part of this job: CRR auction results
+
+One more data step runs in the same block of `run_routine.py`, immediately after
+the heal pass, but it is **not** a Public Data API step and nothing here applies
+to it: `ercot_mis/load_crr_auctions.py`. CRR auction results are not carried by
+`api.ercot.com` at all (CRR is published on the "Public, EWS" channel, whose
+programmatic route needs a digital certificate), so that loader scrapes the
+anonymous `www.ercot.com/misapp/` mirror instead — no credentials, no EMIL
+catalog, no backfill lock, and it writes only the `crr_*` tables.
+
+It is idempotent against its own `crr_auction` catalog, so a night with no new
+auction costs ~3.4 s. ERCOT posts roughly two auctions a month (one monthly,
+one long-term sequence); a night that finds one costs a 25-35 MB zip and a few
+minutes. See the `power-trades` skill in the sibling Power.Trades project for
+the table catalog and the report IDs.
+
 ### Backfill lock
 
 All three PUBAPI load steps yield to a running historical backfill so they don't
