@@ -412,6 +412,50 @@ via `--latest`, add its EMIL id to `DELAYED`.
 py -3 seed_data_product_tables.py --latest --delayed --reseed-existing
 ```
 
+### Discontinued products (`DISCONTINUED`)
+
+A product ERCOT has **removed**. No further posting will ever appear, but the
+table and the history it already holds stay queryable — so this is *not*
+`RETIRED`, which means "table was dropped and is deliberately not rebuilt".
+
+| EMIL | Report | Frozen at | Removed by |
+|---|---|---|---|
+| `NP3-990-EX` | 60-Day SASM Disclosure Reports | delivery 2025-11-27 | PR447-03 (RTC) |
+| `NP4-179-CD` | Total Ancillary Service Offers | delivery 2025-12-05 | PR447-03 (RTC) |
+
+Both were retired by Real-Time Co-optimization. Under RTC, ancillary services
+are co-optimized with energy in SCED every five minutes, so the Supplemental AS
+Market that NP3-990-EX disclosed no longer exists, and DAM-only AS offer totals
+no longer describe how AS are procured. ERCOT's catalogue entry for each ends:
+*"Report removed with PR447-03 RTC. Link to remain available until postings have
+expired."* Both carry `lastUpdated 2025-12-05` — RTC go-live — and the rows
+agree: NP4-179-CD's final posting (2025-12-04 12:34) carries the last pre-RTC
+DAM day, and NP3-990-EX's (2026-01-26) carries delivery day 2025-11-27 at the
+usual 60-day lag.
+
+What membership changes:
+
+- the seeder skips them in the **bulk** passes (`--all`, `--delayed`,
+  `--pilot`) with status `discontinued`, which counts as a deliberate skip and
+  cannot fail a run. Before this, the nightly `--latest --delayed` pass
+  re-downloaded the same two final postings and rewrote the same rows **every
+  night**, and every gap scan reported them as a year-stale hole no repair
+  could close.
+- `backfill_all_reports.py` drops them from `tier-b`, `--tier all` and
+  `--auto`.
+- naming one **explicitly** on either script's command line still runs. That is
+  deliberate: it is the only route left for pulling more of ERCOT's archive
+  into a frozen table (`archiveDuration` is 2555 days for both), and each table
+  currently holds just one content day — 106 rows and 24 rows respectively.
+
+They are intentionally left in `DELAYED` as well. Membership there is what makes
+the nightly pass print their `discontinued` line, so the log states every night
+why two of its reports load nothing; drop them and the skip goes silent.
+
+Check `DISCONTINUED` before treating a stale table as a fault. To find others,
+look for `removed with PR` in the catalogue description — as of 2026-12-30 these
+two are the only such products of the 121 tracked.
+
 ## DB config
 
 Env-var overrides (same names across all three scripts), defaults in

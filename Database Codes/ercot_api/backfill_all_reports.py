@@ -593,11 +593,13 @@ def backfill_report(auth, conn, emil, name, since, until, sleep, reload_,
 # --- Scope + main ------------------------------------------------------------
 
 def tier_b_emils(catalog):
-    """Every non-RTD, non-curated, non-retired, non-sub-hourly, non-giant DATA product."""
+    """Every non-RTD, non-curated, non-retired, non-discontinued, non-sub-hourly,
+    non-giant DATA product."""
     out = []
     for emil, p in catalog.items():
         if (S._is_excluded(p) or emil in S.CURATED_SKIP or S._is_highfreq(p)
-                or emil in S.RETIRED or emil in BACKFILL_EXCLUDE):
+                or emil in S.RETIRED or emil in S.DISCONTINUED
+                or emil in BACKFILL_EXCLUDE):
             continue
         out.append(emil)
     return sorted(out)
@@ -648,7 +650,7 @@ def main():
     elif args.tier == "all":
         emils = sorted(e for e, p in catalog.items()
                        if not S._is_excluded(p) and e not in S.CURATED_SKIP
-                       and e not in S.RETIRED)
+                       and e not in S.RETIRED and e not in S.DISCONTINUED)
     elif args.auto:
         # Only the reports the nightly --date pass is responsible for. The
         # delayed set is published late by design -- a 60-day disclosure is
@@ -696,6 +698,15 @@ def main():
                 print(f"[{n}/{len(emils)}] {emil:<12} retired "
                       f"(table dropped and not rebuilt; skipped)")
                 continue
+            # Discontinued upstream (see S.DISCONTINUED). The scope builders above
+            # already keep these out of tier-b, tier-all and --auto, so reaching
+            # here means you named the product on the command line. That is the
+            # only way to pull more of ERCOT's archive into the frozen table, so
+            # say what the table holds and carry on rather than skipping.
+            if emil in S.DISCONTINUED:
+                print(f"[{n}/{len(emils)}] {emil:<12} discontinued upstream "
+                      f"(frozen at {S.DISCONTINUED[emil]}); named explicitly, "
+                      f"so proceeding")
             if emil in BACKFILL_EXCLUDE and not args.include_giants:
                 print(f"[{n}/{len(emils)}] {emil:<12} excluded-giant "
                       f"(kept at --latest snapshot)")

@@ -153,6 +153,34 @@ CURATED_SKIP = {"NP3-560-CD"}
 # (resource nodes / load zones) is unaffected and still seeded.
 RETIRED = {"NP6-787-CD"}
 
+# Discontinued upstream: ERCOT removed the product, so no new posting will ever
+# arrive -- but the table and the history it already holds stay queryable. This
+# is NOT `RETIRED`, which means the table was dropped and is deliberately not
+# rebuilt. Here the table exists, holds real data, and is simply frozen.
+#
+# Both members were removed by PR447-03 (Real-Time Co-optimization). Under RTC
+# ancillary services are co-optimized with energy in SCED every five minutes, so
+# the Supplemental AS Market that NP3-990-EX disclosed no longer exists, and
+# DAM-only AS offer totals no longer describe how AS are procured. ERCOT's own
+# catalogue entry for each ends: "Report removed with PR447-03 RTC. Link to
+# remain available until postings have expired."
+#
+# Confirmed in the rows, not just the catalogue. NP4-179-CD's final posting is
+# 2025-12-04 12:34, carrying delivery day 2025-12-05 -- the last pre-RTC DAM.
+# NP3-990-EX's is 2026-01-26 05:23, carrying delivery day 2025-11-27, a 60-day
+# lag that kept trailing after go-live until the source dried up. Both products
+# carry lastUpdated 2025-12-05, which is RTC go-live.
+#
+# Why the set has to exist: without it the nightly `--latest --delayed` pass
+# re-downloads those same two final postings and rewrites the same rows every
+# night, for good, and every gap scan reports them as a year-stale hole that no
+# repair can ever close. The value is the last content day held, so the skip
+# line says what is in the table rather than only what is missing.
+DISCONTINUED = {
+    "NP3-990-EX": "2025-11-27",
+    "NP4-179-CD": "2025-12-05",
+}
+
 # A hand-picked pilot: once-daily / day-ahead posted reports (cheap to seed).
 PILOT = ["NP6-345-CD", "NP6-346-CD", "NP4-190-CD",
          "NP4-523-CD", "NP4-33-CD", "NP4-188-CD"]
@@ -164,6 +192,11 @@ PILOT = ["NP6-345-CD", "NP6-346-CD", "NP4-190-CD",
 # refreshed instead by a dedicated nightly `--latest --delayed` pass, which loads
 # each report's most recent available posting. Keep in sync with the checklist:
 # any product that only builds via --latest belongs here.
+#
+# NP3-990-EX and NP4-179-CD are deliberately still listed although they are also
+# in DISCONTINUED. Membership is what makes the nightly `--latest --delayed` pass
+# print their `discontinued` line, so the log says every night why two of its reports
+# load nothing. Drop them from here and the skip goes silent instead.
 DELAYED = [
     "NP1-301", "NP1-302", "NP3-257-EX", "NP3-765-CD", "NP3-906-EX", "NP3-907-EX",
     "NP3-908-ER", "NP3-909-ER", "NP3-910-ER", "NP3-911-ER", "NP3-914-EX",
@@ -209,7 +242,7 @@ LATE_PUBLISH_FALLBACK = "06:00"
 # having attempted no load — see the exit-code block at the end of main().
 DELIBERATE_SKIPS = frozenset({
     "delayed-skip", "late-skip", "exists-skip", "curated-skip",
-    "rtd-excluded", "retired",
+    "rtd-excluded", "retired", "discontinued",
 })
 
 DATE_HEADER_HINTS = ("deliverydate", "operday", "operatingday", "operatingdate",
@@ -1042,6 +1075,15 @@ def main():
         if emil in RETIRED:
             print(f"{emil:<12} {'retired':<20} (table dropped - not rebuilt)")
             results.append({"emil": emil, "status": "retired", "rows": 0})
+            continue
+        # Discontinued upstream: nothing new can ever post, so the bulk passes
+        # skip it instead of re-fetching the same final posting nightly. Naming
+        # the product explicitly still runs, which keeps ERCOT's archive
+        # reachable if you ever want to pull more history into the frozen table.
+        if emil in DISCONTINUED and (args.all or args.delayed or args.pilot):
+            print(f"{emil:<12} {'discontinued':<20} "
+                  f"(removed upstream; table frozen at {DISCONTINUED[emil]})")
+            results.append({"emil": emil, "status": "discontinued", "rows": 0})
             continue
         # In the bulk --date pass, don't waste downloads on the delayed set — the
         # nightly `--latest --delayed` pass refreshes those instead.
